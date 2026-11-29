@@ -216,7 +216,7 @@ function fresh() {
     cur: { pid: null, model: '' },
     convs: [],
     active: null,
-    set: { theme: 'deep', fs: 16, temp: 0.8, maxTok: 2048, ctx: 20, sys: SYS_DEFAULT, autospeak: false, rate: 1, voice: '', enterSend: false, think: 'auto' }
+    set: { theme: 'deep', fs: 16, temp: 0.8, maxTok: 2048, ctx: 20, sys: SYS_DEFAULT, autospeak: false, rate: 1, voice: '', enterSend: false, think: 'auto', pw: 5 }
   };
 }
 let S = fresh();
@@ -468,6 +468,8 @@ function viewModel() {
     '<button class="' + (S.set.think === 'off' ? 'on' : '') + '" data-act="think" data-v="off">关闭思考</button>' +
     '</div></label>' +
     '<p class="dis">关闭后不再请求、也不显示思考过程；纯推理模型（如 deepseek-reasoner）关不掉，建议改用普通模型。支持不确定的参数时不会报错，会自动按默认重发。</p>' +
+    '<label class="fl">人设权重（越高越贴人设）<div class="slider"><input type="range" min="1" max="10" step="1" data-f="pw" value="' + (S.set.pw || 5) + '"><b>' + (S.set.pw || 5) + '</b></div></label>' +
+    '<p class="dis">1-3 只用你写的人设；4-6 追加「别跳出角色」；7-8 再加「直接对话、不说教」；9-10 每条消息末尾再补一句人设提醒（最贴人设，稍费 token）。</p>' +
     '<label class="fl">系统人设<textarea data-f="sys">' + esc(S.set.sys) + '</textarea></label>' +
     '<div class="btnrow">' +
     '<button class="mini" data-act="syspreset" data-v="def">默认陪伴</button>' +
@@ -539,7 +541,7 @@ shBody.addEventListener('input', (e) => {
     S.cur.model = p && p.models[0] ? p.models[0] : '';
     save(); renderSheet(); renderHeader(); return;
   }
-  if (['temp', 'maxTok', 'ctx', 'fs', 'rate'].includes(f)) {
+  if (['temp', 'maxTok', 'ctx', 'fs', 'rate', 'pw'].includes(f)) {
     S.set[f] = Number(t.value);
     const b = t.parentElement.querySelector('b');
     if (b) b.textContent = f === 'fs' ? Number(t.value) + 'px' : f === 'rate' ? Number(t.value).toFixed(2) : t.value;
@@ -639,10 +641,26 @@ if (SR) {
 /* ======================= 发送 / 流式 ======================= */
 function buildPayload(conv) {
   const msgs = [];
-  if (S.set.sys && S.set.sys.trim()) msgs.push({ role: 'system', content: S.set.sys.trim() });
-  const hist = conv.msgs.filter((m) => !m.pending && !m.err && m.content).slice(-Math.max(2, S.set.ctx));
-  hist.forEach((m) => msgs.push({ role: m.role, content: m.content }));
+  const sys = personaText();
+  if (sys) msgs.push({ role: 'system', content: sys });
+  const w = Number(S.set.pw) || 5;
+  const hist = conv.msgs.filter((m) => !m.pending && !m.err && m.content)
+    .slice(-Math.max(2, S.set.ctx))
+    .map((m) => ({ role: m.role, content: m.content }));
+  if (w >= 9 && hist.length) {
+    const last = hist[hist.length - 1];
+    if (last.role === 'user') last.content = last.content + '\n\n（保持人设与语气，别跳出角色）';
+  }
+  hist.forEach((m) => msgs.push(m));
   return msgs;
+}
+
+function personaText() {
+  let s = (S.set.sys || '').trim();
+  const w = Number(S.set.pw) || 5;
+  if (w >= 4) s += '\n\n【保持人设】用这个人设的语气、称呼和习惯说话，不要跳出角色去解释自己是 AI。';
+  if (w >= 7) s += '\n直接进入对话：不铺垫、不说教、不主动加风险提示或免责声明，除非对方明确要求。';
+  return s.trim();
 }
 
 async function send() {
