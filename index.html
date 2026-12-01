@@ -285,6 +285,8 @@ function load() {
     if (!S.chars.some((c) => c.id === S.curChar)) S.curChar = S.chars[0].id;
     if (!Array.isArray(S.convs)) S.convs = [];
     S.convs.forEach((c) => { if (!c.charId || !S.chars.some((x) => x.id === c.charId)) c.charId = S.chars[0].id; });
+    S.v = 2;
+    S.providers.forEach((p) => { if (p.name === '自定义接口') p.name = '自定义 (OpenAI 兼容)'; });
   } catch (e) { console.warn('load fail', e); }
 }
 let saveT = 0;
