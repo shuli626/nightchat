@@ -1006,7 +1006,7 @@ async function run(conv, ai, prov, model) {
     const e2 = el(); if (e2) fillBubble(e2, ai);
     if (ai.content && S.set.stkAuto !== false && S.stickers.length && !/[【\[]\s*表情/.test(ai.content)) {
       const hit = S.stickers.find((x) => x.tag && ai.content.includes(x.tag));
-      if (hit) { ai.content += '\n\n【表情:' + hit.tag + '】'; const e3 = el(); if (e3) fillBubble(e3, ai); }
+      if (hit) { ai.content += '\n\n【表情:' + hit.tag + '】'; const e3 = el(); if (e3) fillBubble(e3, ai); save(); }
     }
     renderDrawer();
     const c = convChar(conv);
@@ -1177,6 +1177,49 @@ function stopAudio() {
   if (audioEl) { try { audioEl.pause(); } catch (e) { } audioEl = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
+function pickAudio(o, depth) {
+  depth = depth || 0;
+  if (!o || depth > 4) return null;
+  if (typeof o === 'string') return null;
+  if (Array.isArray(o)) { for (const x of o) { const r = pickAudio(x, depth + 1); if (r) return r; } return null; }
+  const keys = ['audio', 'audio_base64', 'audio_url', 'audioData', 'audio_data', 'file', 'url', 'src', 'voice', 'data'];
+  for (const k of keys) {
+    const v = o[k];
+    if (typeof v === 'string' && v.length > 40) return v;
+    if (v && typeof v === 'object') { const r = pickAudio(v, depth + 1); if (r) return r; }
+  }
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (v && typeof v === 'object') { const r = pickAudio(v, depth + 1); if (r) return r; }
+  }
+  return null;
+}
+function hexToB64(hex) {
+  let s = '';
+  for (let i = 0; i < hex.length; i += 2) s += String.fromCharCode(parseInt(hex.substr(i, 2), 16));
+  return btoa(s);
+}
+async function playAudioResponse(res) {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  let src;
+  if (ct.includes('json')) {
+    const j = await res.json();
+    const s = pickAudio(j);
+    if (!s) throw new Error('返回的 JSON 里没找到音频字段');
+    if (/^https?:/i.test(s)) src = s;
+    else if (/^data:audio/i.test(s)) src = s;
+    else if (/^[0-9a-fA-F]+$/.test(s) && s.length % 2 === 0 && s.length > 200) src = 'data:audio/mp3;base64,' + hexToB64(s);
+    else src = 'data:audio/mp3;base64,' + s;
+  } else {
+    const blob = await res.blob();
+    src = URL.createObjectURL(blob);
+  }
+  const a = new Audio(src);
+  audioEl = a;
+  a.onended = () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); audioEl = null; };
+  await a.play();
+}
+
 async function speak(text, c, manual) {
   const eng = S.set.tts.engine || 'system';
   if (eng === 'off' && !manual) return;
@@ -1200,11 +1243,7 @@ async function speak(text, c, manual) {
         res = await fetch(buildTtsUrl(clean, c));
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const blob = await res.blob();
-      const a = new Audio(URL.createObjectURL(blob));
-      audioEl = a;
-      a.onended = () => { URL.revokeObjectURL(a.src); audioEl = null; };
-      await a.play();
+      await playAudioResponse(res);
       return;
     } catch (e) {
       toast('本地语音失败：' + (e.message || e) + '（改用系统语音）');
