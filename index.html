@@ -80,6 +80,7 @@ body{margin:0;background:linear-gradient(180deg,var(--bg1),var(--bg2) 55%,var(--
 .err{margin-top:6px;color:#ff9b9b;font-size:.76em;line-height:1.5;border-top:1px dashed rgba(255,120,120,.3);padding-top:6px}
 .dots{color:var(--acc)}
 .md .sticker{display:block;max-width:132px;max-height:132px;border-radius:12px;margin:6px 0}
+.md .imgmsg{display:block;max-width:100%;border-radius:12px;margin:6px 0;border:1px solid var(--line)}
 /* 紧凑的接口列表 */
 .prow{display:flex;align-items:center;gap:9px;padding:11px 10px;border:1px solid var(--line);border-radius:11px;margin-bottom:7px;background:rgba(255,255,255,.015)}
 .prow.on{border-color:var(--accent)}
@@ -444,23 +445,48 @@ function findSticker(tag) {
   return S.stickers.find((s) => s.tag && s.tag.trim() === q) || S.stickers.find((s) => s.tag && q.includes(s.tag.trim())) || null;
 }
 function inlineMd(s) {
+  const imgs = [], links = [];
+  // 顺序很重要：先把 ![](图) 和 [文](链) 抠出来，否则括号会被当成动作描写
+  s = s.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, (m, alt, url) => { imgs.push([url, alt]); return '\u0002' + (imgs.length - 1) + '\u0002'; });
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, txt, url) => { links.push([url, txt]); return '\u0003' + (links.length - 1) + '\u0003'; });
+  s = s.replace(/【\s*图\s*[:：]\s*(https?:\/\/[^\s】]+)\s*】/g, (m, url) => { imgs.push([url, '']); return '\u0002' + (imgs.length - 1) + '\u0002'; });
+  // 动作 / 心理描写
   s = s.replace(/（[^（）]*）|\([^()]*\)/g, (m) => { ACTS.push(m.slice(1, -1)); return '\u0000' + (ACTS.length - 1) + '\u0000'; });
   s = s.replace(/(^|[^*\n])\*([^*\n]+)\*(?!\*)/g, (m, pre, inner) => { ACTS.push(inner); return pre + '\u0000' + (ACTS.length - 1) + '\u0000'; });
   let t = esc(s);
   t = t.replace(/`([^`]+)`/g, (m, a) => '<code>' + a + '</code>');
   t = t.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
   t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  t = t.replace(/(^|[\s(（])(https?:\/\/[^\s<)）]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  // 链接回填
+  t = t.replace(/\u0003(\d+)\u0003/g, (m, i) => {
+    const l = links[+i]; if (!l) return '';
+    return '<a href="' + esc(l[0]) + '" target="_blank" rel="noopener">' + esc(l[1]) + '</a>';
+  });
+  // 裸图片地址 -> 直接显示图（可在设置里关掉）
+  if (S.set.imgMsg !== false) {
+    t = t.replace(/(^|[\s(（])(https?:\/\/[^\s<)）"]+\.(?:png|jpe?g|gif|webp|avif)(?:\?[^\s<)）"]*)?)/gi,
+      (m, pre, url) => pre + '<img class="imgmsg" src="' + url + '" loading="lazy">');
+  }
+  // 普通链接
+  t = t.replace(/(^|[\s(（])(https?:\/\/[^\s<)）"]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  // 图片回填
+  t = t.replace(/\u0002(\d+)\u0002/g, (m, i) => {
+    const it = imgs[+i]; if (!it) return '';
+    if (S.set.imgMsg !== false) return '<img class="imgmsg" src="' + esc(it[0]) + '" alt="' + esc(it[1] || '') + '" loading="lazy">';
+    return '<a href="' + esc(it[0]) + '" target="_blank" rel="noopener">' + esc(it[1] || it[0]) + '</a>';
+  });
+  // 动作回填
   t = t.replace(/\u0000(\d+)\u0000/g, (m, i) => '<span class="act">' + esc(ACTS[+i] || '') + '</span>');
+  // 表情包
   if (S.stickers && S.stickers.length) {
     t = t.replace(/[【\[]\s*表情\s*[:：]\s*([^】\]]{1,20})[】\]]/g, (m, tag) => {
-      const s = findSticker(tag);
-      return s ? '<img class="sticker" src="' + s.url + '" alt="表情">' : '';
+      const st = findSticker(tag);
+      return st ? '<img class="sticker" src="' + st.url + '" alt="表情">' : '';
     });
   }
   return t;
 }
+
 function md(text) {
   const lines = String(text || '').split('\n');
   ACTS = [];
@@ -832,6 +858,8 @@ function viewStickers() {
     '<p class="dis">给每张图填一个触发词（开心/害羞/生气…）。角色回复里写【表情:开心】就会贴这张；图片自动缩到 220px 存在本机。</p>' +
     (st.length ? '<div class="sgrid">' + st.map((s, i) => '<div class="sitem"><img src="' + s.url + '" alt=""><button class="x" data-act="stkdel" data-i="' + i + '">×</button><input data-si="' + i + '" data-f="tag" value="' + esc(s.tag) + '" placeholder="触发词"></div>').join('') + '</div>' : '<p class="dis">还没有表情，点右上角添加。</p>') +
     '<label class="fl" style="display:flex;align-items:center;gap:10px;margin-top:12px">回复里出现触发词就自动贴上<label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stkauto"' + (S.set.stkAuto !== false ? ' checked' : '') + '><span></span></label></label>' +
+    '<label class="fl" style="display:flex;align-items:center;gap:10px">把回复里的图片链接直接显示成图<label class="sw" style="margin-left:auto"><input type="checkbox" data-f="imgmsg"' + (S.set.imgMsg !== false ? ' checked' : '') + '><span></span></label></label>' +
+    '<p class="dis">开启后，模型输出 ![](图片链接) 或 【图:图片链接】 会直接显示图片（它能发的前提是模型能给出可用链接，纯文本模型一般不行）。</p>' +
     '</div>';
 }
 
@@ -919,6 +947,7 @@ shBody.addEventListener('input', (e) => {
     applyBg(); save(); return;
   }
   if (f === 'stkauto') { S.set.stkAuto = t.checked; save(); return; }
+  if (f === 'imgmsg') { S.set.imgMsg = t.checked; save(); renderChat(); return; }
   if (f === 'ttsref') { S.set.tts.ref = t.value.trim(); save(); return; }
   if (f === 'ttsvoice') { S.set.tts.voice = t.value; save(); return; }
 });
