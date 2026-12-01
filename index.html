@@ -221,12 +221,13 @@ const now = () => Date.now();
 const PRESETS = [
   { pid: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'] },
   { pid: 'siliconflow', name: '硅基流动', base: 'https://api.siliconflow.cn/v1', models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct'] },
-  { pid: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', models: ['anthropic/claude-3.5-sonnet', 'x-ai/grok-2-1212', 'google/gemini-2.0-flash-001', 'deepseek/deepseek-chat'] },
+  { pid: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', models: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5', 'anthropic/claude-haiku-5.5', 'x-ai/grok-4', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat'] },
   { pid: 'zhipu', name: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4-flash', 'glm-4-plus'], note: '浏览器直连会被 CORS 拦，需填自建代理地址' },
   { pid: 'moonshot', name: '月之暗面 Kimi', base: 'https://api.moonshot.cn/v1', models: ['moonshot-v1-8k', 'kimi-latest'] },
   { pid: 'dashscope', name: '阿里百炼', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-turbo'] },
   { pid: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile'], note: '浏览器直连会被拦（403），需代理' },
-  { pid: 'custom', name: '自定义 (OpenAI 兼容)', base: '', models: [], note: '填中转站或 OpenRouter 的 Base URL，模型 ID 可手填 claude-3.5-sonnet / grok-2 等' }
+  { pid: 'anthropic', name: 'Anthropic (Claude)', base: 'https://api.anthropic.com/v1', models: ['claude-sonnet-5.5', 'claude-opus-5.5', 'claude-haiku-5.5'], proto: 'anthropic', note: '官方域名实测：浏览器预检 403（无 CORS），本机直连也会 403（可能地区限制）。国内用 Claude 建议走 OpenRouter 或 OpenAI 兼容中转站；若你的网络能连，可用电脑代理 http://电脑IP:8899/api/anthropic/v1' },
+  { pid: 'custom', name: '自定义 (OpenAI 兼容)', base: '', models: [], note: '填中转站或 OpenRouter 的 Base URL，模型 ID 手填（如 anthropic/claude-sonnet-5.5、x-ai/grok-4）' }
 ];
 
 const SYS_DEFAULT = '你是「夜聊」里的聊天伙伴，说话自然、简短、有温度。动作和心理活动写在括号里，比如（歪头看你）。';
@@ -245,7 +246,7 @@ function newChar(o) {
 function fresh() {
   return {
     v: 2,
-    providers: PRESETS.map((p) => ({ id: p.pid, name: p.name, base: p.base, key: '', models: p.models.slice(), on: false, note: p.note || '', extra: '' })),
+    providers: PRESETS.map((p) => ({ id: p.pid, name: p.name, base: p.base, key: '', models: p.models.slice(), on: false, note: p.note || '', extra: '', proto: p.proto || 'openai' })),
     chars: [newChar({ id: 'default', name: '默认角色', color: '#7bd7ff', ttsRef: 'ref_a-v2' })],
     curChar: 'default',
     cur: { pid: null, model: '' },
@@ -273,7 +274,7 @@ function load() {
     S.set = Object.assign({}, d.set, o.set || {});
     S.set.tts = Object.assign({}, d.set.tts, (o.set && o.set.tts) || {});
     if (!Array.isArray(S.providers) || !S.providers.length) S.providers = d.providers;
-    S.providers = S.providers.map((p) => ({ id: p.id || uid(), name: p.name || '接口', base: p.base || '', key: p.key || '', models: Array.isArray(p.models) ? p.models : [], on: !!p.on, note: p.note || '', extra: p.extra || '' }));
+    S.providers = S.providers.map((p) => ({ id: p.id || uid(), name: p.name || '接口', base: p.base || '', key: p.key || '', models: Array.isArray(p.models) ? p.models : [], on: !!p.on, note: p.note || '', extra: p.extra || '', proto: p.proto || 'openai' }));
     S.providers.forEach((p) => { const pre = PRESETS.find((x) => x.name === p.name); if (pre && pre.note) p.note = pre.note; });
     if (!Array.isArray(S.chars) || !S.chars.length) {
       // 从旧版全局人设迁移成一张角色卡
@@ -517,6 +518,7 @@ function viewApi() {
       '<label class="sw"><input type="checkbox" data-i="' + i + '" data-f="on"' + (p.on ? ' checked' : '') + '><span></span></label></div>' +
       '<label class="fl">Base URL（OpenAI 兼容，通常以 /v1 结尾）<input data-i="' + i + '" data-f="base" value="' + esc(p.base) + '" placeholder="https://api.openai.com/v1 或中转站地址" inputmode="url" autocapitalize="off"></label>' +
       '<label class="fl">API Key<input data-i="' + i + '" data-f="key" type="password" value="' + esc(p.key) + '" placeholder="sk-..." autocomplete="off"></label>' +
+      '<label class="fl">协议<select data-i="' + i + '" data-f="proto"><option value="openai"' + (p.proto !== 'anthropic' ? ' selected' : '') + '>OpenAI 兼容 (/chat/completions)</option><option value="anthropic"' + (p.proto === 'anthropic' ? ' selected' : '') + '>Anthropic (/messages)</option></select></label>' +
       '<div class="tags">' + (p.models.length ? p.models.map((m, j) => '<span class="tag">' + esc(m) + '<i data-act="delmodel" data-i="' + i + '" data-j="' + j + '">×</i></span>').join('') : '<span class="dis">还没有模型，点下面添加或拉取</span>') + '</div>' +
       (p.note ? '<div class="warn">' + esc(p.note) + '</div>' : '') +
       '<div class="btnrow"><button class="mini acc" data-act="addmodel" data-i="' + i + '">+ 模型 ID</button>' +
@@ -763,8 +765,25 @@ function personaText(c) {
   if (w >= 7) s += '\n直接进入对话：不铺垫、不说教、不主动加风险提示或免责声明，除非对方明确要求。';
   return s.trim();
 }
-function buildPayload(conv) {
-  const msgs = [];
+/* Anthropic /v1/messages 的请求体 */
+function anthropicBody(conv, model) {
+  const sys = personaText(convChar(conv));
+  const hist = conv.msgs.filter((m) => !m.pending && !m.err && m.content)
+    .slice(-Math.max(2, S.set.ctx))
+    .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+  if (hist.length && hist[0].role === 'assistant') hist.unshift({ role: 'user', content: '（继续）' });
+  const out = { model, max_tokens: Number(S.set.maxTok), stream: true, temperature: Math.min(1, Number(S.set.temp) || 0.8), messages: hist };
+  if (sys) out.system = sys;
+  return out;
+}
+
+function normalizeModel(prov, model) {
+  const base = String(prov.base || '').toLowerCase();
+  if (base.includes('openrouter') && !model.includes('/') && /^claude/i.test(model)) return 'anthropic/' + model;
+  return model;
+}
+
+function buildPayload(conv) {  const msgs = [];
   const sys = personaText(convChar(conv));
   if (sys) msgs.push({ role: 'system', content: sys });
   const hist = conv.msgs.filter((m) => !m.pending && !m.err && m.content)
@@ -792,11 +811,14 @@ async function send() {
   const ai = { role: 'assistant', content: '', reasoning: '', ts: now(), pending: true };
   conv.msgs.push(ai);
   save(); renderChat(); renderDrawer();
-  await run(conv, ai, prov, model);
+  await run(conv, ai, prov, normalizeModel(prov, model));
 }
 
 async function run(conv, ai, prov, model) {
-  const body = { model, messages: buildPayload(conv), stream: true, temperature: Number(S.set.temp), max_tokens: Number(S.set.maxTok) };
+  const isAnt = prov.proto === 'anthropic';
+  const body = isAnt
+    ? anthropicBody(conv, model)
+    : { model, messages: buildPayload(conv), stream: true, temperature: Number(S.set.temp), max_tokens: Number(S.set.maxTok) };
   streaming = true; sendEl.classList.add('stop'); sendEl.textContent = '■';
   tipEl.textContent = prov.name + ' · ' + model + ' · 正在回复';
   ctl = new AbortController();
@@ -849,10 +871,10 @@ function bodyExtras(prov) {
 
 function friendlyErr(err) {
   const msg = String(err && err.message || err);
-  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return '连不上（网络错误或 CORS）。检查：①地址是否 https 且以 /v1 结尾 ②该平台是否允许浏览器直连，不允许就得填代理地址';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return '连不上（网络错误或 CORS）。Claude 官方域名 api.anthropic.com 对浏览器返回 403，必须走 OpenRouter、中转站或电脑代理（http://电脑IP:8899/api/anthropic/v1）';
   if (/\b401\b/.test(msg)) return '401 密钥无效或过期。';
-  if (/\b403\b/.test(msg)) return '403 没有权限：余额、白名单或模型未开通。';
-  if (/\b404\b/.test(msg)) return '404 路径不对：地址一般要带 /v1，模型 ID 要和平台一致。';
+  if (/\b403\b/.test(msg)) return '403 没有权限：余额、白名单或模型未开通；若是 api.anthropic.com，多半是本地区网络被封（实测 403）。';
+  if (/\b404\b/.test(msg)) return '404 路径或模型不存在：地址一般要带 /v1；OpenRouter 的 Claude 要用 anthropic/claude-sonnet-5.5 这种带前缀的 ID。';
   if (/\b429\b/.test(msg)) return '429 限流或余额不足。';
   if (/\b5\d\d\b/.test(msg)) return '服务端错误（5xx），稍后再试。';
   return '出错了：' + msg.slice(0, 300);
@@ -861,15 +883,22 @@ function friendlyErr(err) {
 async function streamCall(prov, body, onDelta, onReason, signal) {
   const base = String(prov.base || '').replace(/\/+$/, '');
   if (!base) throw new Error('接口地址是空的');
-  const res = await fetch(base + '/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (prov.key || '') },
-    body: JSON.stringify(body), signal
+  const ant = prov.proto === 'anthropic';
+  const headers = ant
+    ? { 'Content-Type': 'application/json', 'x-api-key': prov.key || '', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
+    : { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (prov.key || '') };
+  const res = await fetch(base + (ant ? '/messages' : '/chat/completions'), {
+    method: 'POST', headers, body: JSON.stringify(body), signal
   });
   if (!res.ok) { let t = ''; try { t = await res.text(); } catch (e) { } throw new Error('HTTP ' + res.status + ' ' + t.slice(0, 240)); }
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   if (ct.includes('application/json')) {
     const j = await res.json();
+    if (ant) {
+      if (j.error) throw new Error('HTTP ' + res.status + ' ' + (j.error.message || ''));
+      (j.content || []).forEach((b) => { if (b.type === 'text') onDelta(b.text || ''); else if (b.type === 'thinking') onReason(b.thinking || ''); });
+      return;
+    }
     const ch = (j.choices && j.choices[0] && j.choices[0].message) || {};
     if (ch.reasoning_content) onReason(ch.reasoning_content);
     onDelta(ch.content || '');
@@ -886,6 +915,16 @@ async function streamCall(prov, body, onDelta, onReason, signal) {
       const data = line.slice(5).trim();
       if (data === '[DONE]') return;
       let j; try { j = JSON.parse(data); } catch (e) { continue; }
+      if (ant) {
+        if (j.type === 'message_stop') return;
+        if (j.type === 'error') throw new Error('HTTP 200 ' + JSON.stringify(j.error || j).slice(0, 200));
+        if (j.type === 'content_block_delta') {
+          const d = j.delta || {};
+          if (d.type === 'text_delta' && d.text) onDelta(d.text);
+          else if (d.type === 'thinking_delta' && d.thinking) onReason(d.thinking);
+        }
+        continue;
+      }
       const ch = (j.choices && j.choices[0] && (j.choices[0].delta || j.choices[0].message)) || {};
       if (ch.reasoning_content) onReason(ch.reasoning_content);
       if (ch.content) onDelta(ch.content);
@@ -903,15 +942,20 @@ async function regen(target) {
   const ai = { role: 'assistant', content: '', reasoning: '', ts: now(), pending: true };
   conv.msgs.push(ai);
   save(); renderChat();
-  await run(conv, ai, prov, model);
+  await run(conv, ai, prov, normalizeModel(prov, model));
 }
 
 /* ===================== 接口工具 ===================== */
+function apiHeaders(p) {
+  if (p.proto === 'anthropic') return { 'x-api-key': p.key || '', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
+  return { 'Authorization': 'Bearer ' + (p.key || '') };
+}
+
 async function fetchModels(p, btn) {
   if (!p.base) { toast('先填 Base URL'); return; }
   const old = btn.textContent; btn.textContent = '拉取中…'; btn.disabled = true;
   try {
-    const res = await fetch(String(p.base).replace(/\/+$/, '') + '/models', { headers: { 'Authorization': 'Bearer ' + (p.key || '') } });
+    const res = await fetch(String(p.base).replace(/\/+$/, '') + '/models', { headers: apiHeaders(p) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const j = await res.json();
     const arr = (j.data || j.models || []).map((x) => x.id || x.name).filter(Boolean);
@@ -925,7 +969,7 @@ async function testProv(p, btn) {
   const old = btn.textContent; btn.textContent = '测试中…'; btn.disabled = true;
   try {
     if (!p.base) throw new Error('Base URL 空的');
-    const res = await fetch(String(p.base).replace(/\/+$/, '') + '/models', { headers: { 'Authorization': 'Bearer ' + (p.key || '') } });
+    const res = await fetch(String(p.base).replace(/\/+$/, '') + '/models', { headers: apiHeaders(p) });
     if (res.status === 401) throw new Error('401 密钥无效');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const j = await res.json().catch(() => ({}));
