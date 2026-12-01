@@ -221,13 +221,17 @@ const now = () => Date.now();
 const PRESETS = [
   { pid: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'] },
   { pid: 'siliconflow', name: '硅基流动', base: 'https://api.siliconflow.cn/v1', models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct'] },
-  { pid: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', models: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5', 'anthropic/claude-haiku-5.5', 'x-ai/grok-4', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat'] },
+  { pid: 'openrouter', name: 'OpenRouter（一个 key 通 GPT/Claude/Gemini）', base: 'https://openrouter.ai/api/v1', models: ['anthropic/claude-sonnet-5.5', 'openai/gpt-6.2-astra', 'google/gemini-4-hydrogen', 'x-ai/grok-4.7', 'deepseek/deepseek-chat'], note: '国内网络实测可通。想用 GPT/Claude/Gemini，一个 OpenRouter key 最省事；点「拉取模型」能拿到 400+ 个最新 ID' },
   { pid: 'zhipu', name: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4-flash', 'glm-4-plus'], note: '浏览器直连会被 CORS 拦，需填自建代理地址' },
   { pid: 'moonshot', name: '月之暗面 Kimi', base: 'https://api.moonshot.cn/v1', models: ['moonshot-v1-8k', 'kimi-latest'] },
   { pid: 'dashscope', name: '阿里百炼', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-turbo'] },
   { pid: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile'], note: '浏览器直连会被拦（403），需代理' },
   { pid: 'anthropic', name: 'Anthropic (Claude)', base: 'https://api.anthropic.com/v1', models: ['claude-sonnet-5.5', 'claude-opus-5.5', 'claude-haiku-5.5'], proto: 'anthropic', note: '官方域名实测：浏览器预检 403（无 CORS），本机直连也会 403（可能地区限制）。国内用 Claude 建议走 OpenRouter 或 OpenAI 兼容中转站；若你的网络能连，可用电脑代理 http://电脑IP:8899/api/anthropic/v1' },
-  { pid: 'custom', name: '自定义 (OpenAI 兼容)', base: '', models: [], note: '填中转站或 OpenRouter 的 Base URL，模型 ID 手填（如 anthropic/claude-sonnet-5.5、x-ai/grok-4）' }
+  { pid: 'custom', name: '自定义 (OpenAI 兼容)', base: '', models: [], note: '填中转站或代理的 Base URL，模型 ID 手填（如 anthropic/claude-sonnet-5.5、x-ai/grok-4.7）' },
+  { pid: 'openai', name: 'OpenAI 官方 (GPT)', base: 'https://api.openai.com/v1', models: ['gpt-6.2-astra', 'gpt-5.6-luna', 'gpt-4.1'], note: '国内网络实测不可达（api.openai.com 解析到黑洞 IP 43.226.16.8，443 不通），必须用代理/中转站；能连的网络下浏览器直连也需要 proxy。模型 ID 以「拉取模型」为准' },
+  { pid: 'gemini', name: 'Google Gemini 官方', base: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-4-hydrogen', 'gemini-3.5-flash'], note: 'key 在 Google AI Studio 拿。国内网络实测不可达，需代理/中转站。用 OpenAI 兼容端点，模型 ID 不带 google/ 前缀，以「拉取模型」为准' },
+  { pid: 'xai', name: 'xAI Grok 官方', base: 'https://api.x.ai/v1', models: ['grok-4.7', 'grok-4.5'], note: '国内网络实测不可达，需代理/中转站' },
+  { pid: 'mistral', name: 'Mistral 官方', base: 'https://api.mistral.ai/v1', models: ['mistral-large-4-0', 'mistral-medium-3-5'], note: '国内网络实测不可达，需代理/中转站' }
 ];
 
 const SYS_DEFAULT = '你是「夜聊」里的聊天伙伴，说话自然、简短、有温度。动作和心理活动写在括号里，比如（歪头看你）。';
@@ -287,6 +291,14 @@ function load() {
     if (!Array.isArray(S.convs)) S.convs = [];
     S.convs.forEach((c) => { if (!c.charId || !S.chars.some((x) => x.id === c.charId)) c.charId = S.chars[0].id; });
     S.v = 2;
+    if ((S.presetVer || 1) < 2) {
+      PRESETS.forEach((pre) => {
+        if (!S.providers.some((x) => x.id === pre.pid || x.name === pre.name)) {
+          S.providers.push({ id: pre.pid, name: pre.name, base: pre.base, key: '', models: pre.models.slice(), on: false, note: pre.note || '', extra: '', proto: pre.proto || 'openai' });
+        }
+      });
+      S.presetVer = 2;
+    }
     S.providers.forEach((p) => { if (p.name === '自定义接口') p.name = '自定义 (OpenAI 兼容)'; });
   } catch (e) { console.warn('load fail', e); }
 }
@@ -871,7 +883,7 @@ function bodyExtras(prov) {
 
 function friendlyErr(err) {
   const msg = String(err && err.message || err);
-  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return '连不上（网络错误或 CORS）。Claude 官方域名 api.anthropic.com 对浏览器返回 403，必须走 OpenRouter、中转站或电脑代理（http://电脑IP:8899/api/anthropic/v1）';
+  if (/Failed to fetch|NetworkError|Load failed|timed out|timeout/i.test(msg)) return '连不上（网络或 CORS）。先看域名能不能通：api.openai.com / api.anthropic.com / generativelanguage.googleapis.com / api.x.ai 在国内网络实测不可达；能连的话再查 CORS。最省事是用 OpenRouter 或中转站';
   if (/\b401\b/.test(msg)) return '401 密钥无效或过期。';
   if (/\b403\b/.test(msg)) return '403 没有权限：余额、白名单或模型未开通；若是 api.anthropic.com，多半是本地区网络被封（实测 403）。';
   if (/\b404\b/.test(msg)) return '404 路径或模型不存在：地址一般要带 /v1；OpenRouter 的 Claude 要用 anthropic/claude-sonnet-5.5 这种带前缀的 ID。';
