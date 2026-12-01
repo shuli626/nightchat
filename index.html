@@ -228,6 +228,7 @@ const PRESETS = [
   { pid: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile'], note: '浏览器直连会被拦（403），需代理' },
   { pid: 'anthropic', name: 'Anthropic (Claude)', base: 'https://api.anthropic.com/v1', models: ['claude-sonnet-5.5', 'claude-opus-5.5', 'claude-haiku-5.5'], proto: 'anthropic', note: '官方域名实测：浏览器预检 403（无 CORS），本机直连也会 403（可能地区限制）。国内用 Claude 建议走 OpenRouter 或 OpenAI 兼容中转站；若你的网络能连，可用电脑代理 http://电脑IP:8899/api/anthropic/v1' },
   { pid: 'custom', name: '自定义 (OpenAI 兼容)', base: '', models: [], note: '填中转站或代理的 Base URL，模型 ID 手填（如 anthropic/claude-sonnet-5.5、x-ai/grok-4.7）' },
+  { pid: 'primerouter', name: 'PrimeRouter 中转', base: 'https://primerouter.ai/v1', models: ['claude-opus-5-5', 'claude-sonnet-5', 'claude-fable-5-2', 'claude-sonnet-4-6', 'claude-opus-4-8'], note: '浏览器可直连（实测 ACAO *）。opus-5-5 最强约 5s，sonnet-5 / fable-5-2 更快；3.5 系列已下线（503）。这类推理模型的思考也算输出，最大输出 tokens 太小时会返回空，建议 ≥1024' },
   { pid: 'openai', name: 'OpenAI 官方 (GPT)', base: 'https://api.openai.com/v1', models: ['gpt-6.2-astra', 'gpt-5.6-luna', 'gpt-4.1'], note: '国内网络实测不可达（api.openai.com 解析到黑洞 IP 43.226.16.8，443 不通），必须用代理/中转站；能连的网络下浏览器直连也需要 proxy。模型 ID 以「拉取模型」为准' },
   { pid: 'gemini', name: 'Google Gemini 官方', base: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-4-hydrogen', 'gemini-3.5-flash'], note: 'key 在 Google AI Studio 拿。国内网络实测不可达，需代理/中转站。用 OpenAI 兼容端点，模型 ID 不带 google/ 前缀，以「拉取模型」为准' },
   { pid: 'xai', name: 'xAI Grok 官方', base: 'https://api.x.ai/v1', models: ['grok-4.7', 'grok-4.5'], note: '国内网络实测不可达，需代理/中转站' },
@@ -291,13 +292,13 @@ function load() {
     if (!Array.isArray(S.convs)) S.convs = [];
     S.convs.forEach((c) => { if (!c.charId || !S.chars.some((x) => x.id === c.charId)) c.charId = S.chars[0].id; });
     S.v = 2;
-    if ((S.presetVer || 1) < 2) {
+    if ((S.presetVer || 1) < 3) {
       PRESETS.forEach((pre) => {
         if (!S.providers.some((x) => x.id === pre.pid || x.name === pre.name)) {
           S.providers.push({ id: pre.pid, name: pre.name, base: pre.base, key: '', models: pre.models.slice(), on: false, note: pre.note || '', extra: '', proto: pre.proto || 'openai' });
         }
       });
-      S.presetVer = 2;
+      S.presetVer = 3;
     }
     S.providers.forEach((p) => { if (p.name === '自定义接口') p.name = '自定义 (OpenAI 兼容)'; });
   } catch (e) { console.warn('load fail', e); }
@@ -852,7 +853,7 @@ async function run(conv, ai, prov, model) {
       toast('接口不接受额外参数，已按默认重发');
       await streamCall(prov, body, onD, onR, ctl.signal);
     }
-    if (!ai.content && !ai.err) ai.err = '接口没有返回内容（模型名可能不对，或该模型不支持流式）';
+    if (!ai.content && !ai.err) ai.err = '接口没有返回内容：多是最大输出 tokens 太小（推理模型先把思考写掉了），把「最大输出 tokens」调到 1024 以上再试';
   } catch (err) {
     if (err.name === 'AbortError') ai.stopped = true; else ai.err = friendlyErr(err);
   } finally {
