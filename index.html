@@ -96,7 +96,8 @@ body{margin:0;background:linear-gradient(180deg,var(--bg1),var(--bg2) 55%,var(--
 
 /* 输入区 */
 .composer{padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);border-top:1px solid var(--line);background:rgba(8,16,28,.86);backdrop-filter:blur(12px)}
-.row-in{display:flex;gap:8px;align-items:flex-end}
+.row-in{display:flex;gap:6px;align-items:flex-end}
+#btnPic,#btnStk{width:36px;height:36px;flex:none}
 textarea{flex:1;resize:none;max-height:132px;min-height:42px;padding:10px 13px;border-radius:21px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;line-height:1.45;outline:none}
 textarea:focus{border-color:var(--accent)}
 .btn{width:42px;height:42px;flex:none;border:0;border-radius:50%;display:grid;place-items:center;font-size:17px;color:#04121e;background:linear-gradient(160deg,var(--accent),var(--accent2));font-weight:700}
@@ -129,15 +130,16 @@ textarea:focus{border-color:var(--accent)}
 .dfoot{border-top:1px solid var(--line);padding:8px 12px 0;display:flex;gap:8px;flex-wrap:wrap}
 .dfoot button{flex:1;min-width:80px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:9px;font-size:.82em}
 
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92vh;background:var(--panel);border-top-left-radius:18px;border-top-right-radius:18px;border:1px solid var(--line);transform:translateY(103%);transition:transform .28s cubic-bezier(.2,.8,.2,1);z-index:42;display:flex;flex-direction:column}
+.sheet{position:fixed;left:0;right:0;top:5vh;bottom:0;background:var(--panel);border-top-left-radius:18px;border-top-right-radius:18px;border:1px solid var(--line);transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);z-index:42;display:flex;flex-direction:column}
 .sheet.on{transform:none}
-.sh-head{display:flex;align-items:center;padding:12px 14px 8px;border-bottom:1px solid var(--line)}
+.sh-head{display:flex;align-items:center;padding:10px 14px 8px;border-bottom:1px solid var(--line);flex:none;background:var(--panel);border-top-left-radius:18px;border-top-right-radius:18px;position:relative;z-index:3}
 .sh-head b{font-size:1em}
 .sh-head .x{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;padding:0 4px}
-.tabs{display:flex;gap:6px;padding:9px 12px;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:6px;padding:9px 12px;overflow-x:auto;border-bottom:1px solid var(--line);flex:none;background:var(--panel);position:relative;z-index:2;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
 .tab{flex:none;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:6px 13px;font-size:.8em}
 .tab.on{background:var(--panel2);color:var(--accent);border-color:var(--accent)}
-.sh-body{flex:1;overflow-y:auto;padding:12px 14px calc(env(safe-area-inset-bottom) + 16px)}
+.sh-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px calc(env(safe-area-inset-bottom) + 24px)}
 .card{border:1px solid var(--line);border-radius:13px;padding:10px;margin-bottom:10px;background:rgba(255,255,255,.015)}
 .card-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .card-h input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-weight:600;font-size:.92em;padding:2px 0}
@@ -174,6 +176,13 @@ textarea:focus{border-color:var(--accent)}
 .cav img{width:100%;height:100%;object-fit:cover}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translate(-50%,16px);background:rgba(20,32,48,.96);border:1px solid var(--line);color:var(--text);padding:9px 15px;border-radius:11px;font-size:.8em;opacity:0;pointer-events:none;transition:.22s;z-index:99;max-width:82vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+/* 角色图片查看器 */
+.viewer{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.94);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) 12px calc(env(safe-area-inset-bottom) + 14px)}
+.viewer.on{display:flex}
+.viewer img{max-width:100%;max-height:74vh;border-radius:12px;object-fit:contain;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.viewer .vname{color:#fff;font-size:.9em;opacity:.85}
+.viewer .vbar{display:flex;gap:10px}
+.viewer .vbar button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;padding:9px 16px;font-size:.85em}
 .dis{font-size:.73em;color:var(--muted);line-height:1.6;margin:6px 0 0}
 .warn{font-size:.73em;line-height:1.6;margin-top:6px;color:#ffcf8a;background:rgba(255,190,90,.08);border:1px solid rgba(255,190,90,.28);border-radius:8px;padding:5px 8px}
 .adv{margin-top:9px;font-size:.75em;color:var(--muted)}
@@ -201,9 +210,10 @@ textarea:focus{border-color:var(--accent)}
   <div class="composer">
     <div class="stkbar" id="stkBar"></div>
     <div class="row-in">
+      <button class="btn mic" id="btnPic" aria-label="角色图片" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l5-4 4 3 3-2.5 4 3.5"/></svg></button>
       <button class="btn mic" id="btnStk" aria-label="表情" hidden>☺</button>
-      <button class="btn mic" id="btnMic" aria-label="语音输入" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
       <textarea id="input" rows="1" placeholder="说点什么…（Shift+Enter 换行）"></textarea>
+      <button class="btn mic" id="btnMic" aria-label="语音输入" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
       <button class="btn" id="btnSend" aria-label="发送">↑</button>
     </div>
     <div class="tip" id="tip"></div>
@@ -233,6 +243,11 @@ textarea:focus{border-color:var(--accent)}
 <input type="file" id="bgFile" accept="image/*" hidden>
 <input type="file" id="stkFile" accept="image/*" hidden>
 <div class="toast" id="toast"></div>
+<div class="viewer" id="viewer">
+  <div class="vname" id="vname"></div>
+  <img id="viewerImg" src="" alt="">
+  <div class="vbar"><button id="viewerSend">发到对话</button><button id="viewerClose">关闭</button></div>
+</div>
 
 <script>
 'use strict';
@@ -694,14 +709,14 @@ function inlineMd(s) {
   // 裸图片地址 -> 直接显示图（可在设置里关掉）
   if (S.set.imgMsg !== false) {
     t = t.replace(/(^|[\s(（])(https?:\/\/[^\s<)）"]+\.(?:png|jpe?g|gif|webp|avif)(?:\?[^\s<)）"]*)?)/gi,
-      (m, pre, url) => pre + '<img class="imgmsg" src="' + url + '" loading="lazy">');
+      (m, pre, url) => pre + '<img class="imgmsg" src="' + url + '" loading="lazy" onerror="this.outerHTML=&quot;<span class=dis>[图片打不开]</span>&quot;">');
   }
   // 普通链接
   t = t.replace(/(^|[\s(（])(https?:\/\/[^\s<)）"]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   // 图片回填
   t = t.replace(/\u0002(\d+)\u0002/g, (m, i) => {
     const it = imgs[+i]; if (!it || !it[0]) return '';
-    if (S.set.imgMsg !== false) return '<img class="imgmsg" src="' + esc(it[0]) + '" alt="' + esc(it[1] || '') + '" loading="lazy">';
+    if (S.set.imgMsg !== false) return '<img class="imgmsg" src="' + esc(it[0]) + '" alt="' + esc(it[1] || '') + '" loading="lazy" onerror="this.outerHTML=&quot;<span class=dis>[图片打不开]</span>&quot;">';
     return '<a href="' + esc(it[0]) + '" target="_blank" rel="noopener">' + esc(it[1] || it[0]) + '</a>';
   });
   // 动作回填
@@ -905,10 +920,38 @@ function renderDrawer() {
   }).join('');
 }
 
-function renderAll() { renderChat(); renderDrawer(); renderHeader(); refreshStkBtn(); }
+function renderAll() { renderChat(); renderDrawer(); renderHeader(); refreshStkBtn(); refreshPicBtn(); }
 
 /* 表情发送 */
 const stkBarEl = $('#stkBar');
+function refreshPicBtn() {
+  const b = $('#btnPic');
+  if (!b) return;
+  const c = charById(S.curChar) || (activeConv() && convChar(activeConv()));
+  b.hidden = !(c && c.pic);
+}
+function openViewer(url, name) {
+  if (!url) { toast('这个角色还没有形象图'); return; }
+  $('#viewerImg').src = url;
+  $('#vname').textContent = name || '';
+  $('#viewer').classList.add('on');
+}
+$('#viewerClose').onclick = () => $('#viewer').classList.remove('on');
+$('#viewer').onclick = (e) => { if (e.target.id === 'viewer') $('#viewer').classList.remove('on'); };
+$('#viewerSend').onclick = () => {
+  const c = charById(S.curChar);
+  if (!c || !c.pic) return;
+  let conv = activeConv();
+  if (!conv || conv.charId !== S.curChar) conv = newConv(true);
+  conv.msgs.push({ role: 'assistant', content: '【图】', ts: now() });
+  conv.updated = now(); save(); renderChat(); renderDrawer();
+  $('#viewer').classList.remove('on');
+  toast('已发到对话');
+};
+$('#btnPic').onclick = () => {
+  const c = charById(S.curChar);
+  openViewer(c && c.pic, c && c.name);
+};
 function refreshStkBtn() {
   const b = $('#btnStk');
   if (b) b.hidden = !(S.stickers && S.stickers.length);
@@ -955,7 +998,7 @@ chatEl.addEventListener('dblclick', (e) => {
 const maskEl = $('#mask'), drawerEl = $('#drawer'), sheetEl = $('#sheet'), shBody = $('#shBody'), tabsEl = $('#tabs');
 function openDrawer() { renderDrawer(); maskEl.classList.add('on'); drawerEl.classList.add('on'); }
 function closeDrawer() { drawerEl.classList.remove('on'); if (!sheetEl.classList.contains('on')) maskEl.classList.remove('on'); }
-function openSheet(tab) { SETTAB = tab || SETTAB; maskEl.classList.add('on'); sheetEl.classList.add('on'); renderSheet(); }
+function openSheet(tab) { SETTAB = tab || SETTAB; maskEl.classList.add('on'); sheetEl.classList.add('on'); renderSheet(); shBody.scrollTop = 0; }
 function closeSheet() { sheetEl.classList.remove('on'); maskEl.classList.remove('on'); }
 maskEl.onclick = () => { closeDrawer(); closeSheet(); };
 
@@ -1034,7 +1077,7 @@ function viewChar() {
         '<input data-ci="' + i + '" data-f="name" value="' + esc(c.name) + '" placeholder="角色名">' +
         '<button class="mini" data-act="pickava" data-i="' + i + '">头像</button></div>' +
         '<div class="card-h" style="margin:8px 0 0">' +
-        (c.pic ? '<img src="' + esc(c.pic) + '" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">' : '<span class="dis" style="margin:0">无形象图</span>') +
+        (c.pic ? '<img src="' + esc(c.pic) + '" data-act="viewpic" data-i="' + i + '" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">' : '<span class="dis" style="margin:0">无形象图</span>') +
         '<span class="dis" style="margin:0;flex:1">形象图（她说【图】时发出的就是这张）</span>' +
         '<button class="mini" data-act="pickpic" data-i="' + i + '">上传</button>' +
         (c.pic ? '<button class="mini danger" data-act="clearpic" data-i="' + i + '">×</button>' : '') +
@@ -1150,7 +1193,7 @@ $('#convs').onclick = (e) => {
 $('#charsStrip').onclick = (e) => {
   if (e.target.closest('[data-newchar]')) { addChar(); closeDrawer(); openSheet('char'); return; }
   const c = e.target.closest('[data-char]');
-  if (c) { S.curChar = c.dataset.char; save(); renderCharsStrip(); renderHeader(); toast('已选：' + curChar().name + '（新对话用她）'); }
+  if (c) { S.curChar = c.dataset.char; save(); renderCharsStrip(); renderHeader(); renderAll(); toast('已选：' + curChar().name + '（新对话用她）'); }
 };
 
 shBody.addEventListener('input', (e) => {
@@ -1237,6 +1280,7 @@ shBody.addEventListener('click', async (e) => {
   else if (act === 'impchars') $('#charFile').click();
   else if (act === 'delchar') { if (S.chars.length <= 1) { toast('至少留一个角色'); return; } if (confirm('删除角色「' + c.name + '」？相关对话会换回第一个角色')) { S.chars.splice(i, 1); if (S.curChar === c.id) S.curChar = S.chars[0].id; S.convs.forEach((v) => { if (v.charId === c.id) v.charId = S.chars[0].id; }); save(); renderSheet(); renderAll(); } }
   else if (act === 'pickava') { pendingCharAva = i; $('#avaFile').click(); }
+  else if (act === 'viewpic') { openViewer(c.pic, c.name); }
   else if (act === 'pickpic') { pendingCharPic = i; $('#picFile').click(); }
   else if (act === 'clearpic') { c.pic = ''; save(); renderSheet(); renderAll(); }
   else if (act === 'setcolor') { c.color = b.dataset.v; save(); renderSheet(); renderAll(); }
