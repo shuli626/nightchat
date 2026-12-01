@@ -20,7 +20,10 @@
 [data-theme="mint"]{--bg1:#04100d;--bg2:#071c17;--panel:#0a221c;--panel2:#0e2b23;--line:#1b3d33;--text:#e3fff6;--muted:#82b3a5;--accent:#6fe3b7;--accent2:#3fb890;--user:#155c46}
 html,body{height:100%}
 body{margin:0;background:linear-gradient(180deg,var(--bg1),var(--bg2) 55%,var(--bg1));color:var(--text);font:var(--fs)/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
-.app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh;position:relative;z-index:1}
+.bg{position:fixed;inset:0;z-index:0;background-position:center;background-size:cover;background-repeat:no-repeat}
+.bg:after{content:'';position:absolute;inset:0;background:var(--bg1);opacity:var(--bgdim,.55)}
+.chat{position:relative;z-index:1}
 
 /* 顶栏 */
 .bar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;border-bottom:1px solid var(--line);background:rgba(8,16,28,.72);backdrop-filter:blur(12px);z-index:5}
@@ -76,6 +79,19 @@ body{margin:0;background:linear-gradient(180deg,var(--bg1),var(--bg2) 55%,var(--
 .acts button:active{color:var(--accent)}
 .err{margin-top:6px;color:#ff9b9b;font-size:.76em;line-height:1.5;border-top:1px dashed rgba(255,120,120,.3);padding-top:6px}
 .dots{color:var(--acc)}
+.md .sticker{display:block;max-width:132px;max-height:132px;border-radius:12px;margin:6px 0}
+/* 紧凑的接口列表 */
+.prow{display:flex;align-items:center;gap:9px;padding:11px 10px;border:1px solid var(--line);border-radius:11px;margin-bottom:7px;background:rgba(255,255,255,.015)}
+.prow.on{border-color:var(--accent)}
+.prow .nm{flex:1;min-width:0}
+.prow .nm b{display:block;font-size:.88em;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .nm span{display:block;font-size:.7em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .arw{color:var(--muted);font-size:.9em}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.sitem{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg1)}
+.sitem img{width:100%;height:84px;object-fit:cover;display:block}
+.sitem input{width:100%;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text);font-size:.72em;padding:5px 6px;text-align:center;outline:none}
+.sitem .x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:1}
 
 /* 输入区 */
 .composer{padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);border-top:1px solid var(--line);background:rgba(8,16,28,.86);backdrop-filter:blur(12px)}
@@ -166,6 +182,7 @@ textarea:focus{border-color:var(--accent)}
 </style>
 </head>
 <body>
+<div class="bg" id="bgLayer"></div>
 <div class="app">
   <header class="bar">
     <button class="ico" id="btnMenu" aria-label="会话">☰</button>
@@ -205,6 +222,8 @@ textarea:focus{border-color:var(--accent)}
   <div class="sh-body" id="shBody"></div>
 </section>
 <input type="file" id="avaFile" accept="image/*" hidden>
+<input type="file" id="bgFile" accept="image/*" hidden>
+<input type="file" id="stkFile" accept="image/*" hidden>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -255,17 +274,20 @@ function fresh() {
     chars: [newChar({ id: 'default', name: '默认角色', color: '#7bd7ff', ttsRef: 'ref_a-v2' })],
     curChar: 'default',
     cur: { pid: null, model: '' },
+    stickers: [],
     convs: [],
     active: null,
     set: {
       theme: 'deep', fs: 16, temp: 0.8, maxTok: 2048, ctx: 20, think: 'auto', pw: 5,
-      tts: { engine: 'system', url: TTS_URL_DEFAULT, ref: 'ref_a-v2', rate: 1, voice: '' },
+      tts: { engine: 'system', url: TTS_URL_DEFAULT, ref: 'ref_a-v2', rate: 1, voice: '', mode: 'get', headers: '', body: '' },
+      bg: { url: '', dim: 0.55, blur: 0 },
       autospeak: false
     }
   };
 }
 let S = fresh();
 let SETTAB = 'api';
+let openProv = null;
 let streaming = false, ctl = null, audioEl = null, pendingCharAva = null;
 
 function load() {
@@ -290,6 +312,9 @@ function load() {
     S.chars = S.chars.map((c) => Object.assign(newChar(), c));
     if (!S.chars.some((c) => c.id === S.curChar)) S.curChar = S.chars[0].id;
     if (!Array.isArray(S.convs)) S.convs = [];
+    if (!Array.isArray(S.stickers)) S.stickers = [];
+    S.set.tts.mode = S.set.tts.mode || 'get';
+    S.set.bg = Object.assign({ url: '', dim: 0.55, blur: 0 }, S.set.bg || {});
     S.convs.forEach((c) => { if (!c.charId || !S.chars.some((x) => x.id === c.charId)) c.charId = S.chars[0].id; });
     S.v = 2;
     if ((S.presetVer || 1) < 3) {
@@ -313,6 +338,11 @@ function save() {
 
 /* ===================== Markdown（含动作虚化） ===================== */
 let ACTS = [];
+function findSticker(tag) {
+  const q = String(tag || '').trim();
+  if (!q) return null;
+  return S.stickers.find((s) => s.tag && s.tag.trim() === q) || S.stickers.find((s) => s.tag && q.includes(s.tag.trim())) || null;
+}
 function inlineMd(s) {
   s = s.replace(/（[^（）]*）|\([^()]*\)/g, (m) => { ACTS.push(m.slice(1, -1)); return '\u0000' + (ACTS.length - 1) + '\u0000'; });
   s = s.replace(/(^|[^*\n])\*([^*\n]+)\*(?!\*)/g, (m, pre, inner) => { ACTS.push(inner); return pre + '\u0000' + (ACTS.length - 1) + '\u0000'; });
@@ -323,6 +353,12 @@ function inlineMd(s) {
   t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   t = t.replace(/(^|[\s(（])(https?:\/\/[^\s<)）]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   t = t.replace(/\u0000(\d+)\u0000/g, (m, i) => '<span class="act">' + esc(ACTS[+i] || '') + '</span>');
+  if (S.stickers && S.stickers.length) {
+    t = t.replace(/[【\[]\s*表情\s*[:：]\s*([^】\]]{1,20})[】\]]/g, (m, tag) => {
+      const s = findSticker(tag);
+      return s ? '<img class="sticker" src="' + s.url + '" alt="表情">' : '';
+    });
+  }
   return t;
 }
 function md(text) {
@@ -518,30 +554,52 @@ function closeSheet() { sheetEl.classList.remove('on'); maskEl.classList.remove(
 maskEl.onclick = () => { closeDrawer(); closeSheet(); };
 
 /* ===================== 设置面板 ===================== */
-const TABS = [['api', '接口'], ['char', '角色'], ['model', '模型'], ['tts', '语音'], ['look', '外观'], ['data', '数据']];
+const TABS = [['api', '接口'], ['char', '角色'], ['model', '模型'], ['tts', '语音'], ['stk', '表情'], ['look', '外观'], ['data', '数据']];
 function renderSheet() {
   tabsEl.innerHTML = TABS.map(([k, n]) => '<button class="tab' + (k === SETTAB ? ' on' : '') + '" data-tab="' + k + '">' + n + '</button>').join('');
-  shBody.innerHTML = ({ api: viewApi, char: viewChar, model: viewModel, tts: viewTts, look: viewLook, data: viewData })[SETTAB]();
+  shBody.innerHTML = ({ api: viewApi, char: viewChar, model: viewModel, tts: viewTts, stk: viewStickers, look: viewLook, data: viewData })[SETTAB]();
+}
+
+function compactHost(base) {
+  try { return String(base || '').replace(/^https?:\/\//, '').replace(/\/v1\/?$/, ''); } catch (e) { return ''; }
 }
 
 function viewApi() {
-  return S.providers.map((p, i) => {
-    return '<div class="card"><div class="card-h"><span class="dot' + (p.key ? ' k' : '') + '"></span>' +
+  const hidden = S.providers.filter((p) => !(p.key || p.on)).length;
+  const out = [];
+  out.push('<div class="btnrow" style="margin:0 0 10px">' +
+    '<button class="mini acc" data-act="addprov">+ 添加接口</button>' +
+    '<button class="mini" data-act="toggleall">' + (S.apiShowAll ? '只看已配置' : '显示全部（还有 ' + hidden + ' 个未配置）') + '</button>' +
+    '</div>');
+
+  S.providers.forEach((p, i) => {
+    const isOpen = openProv === p.id;
+    if (!isOpen && !S.apiShowAll && !(p.key || p.on)) return;
+    if (!isOpen) {
+      out.push('<div class="prow' + (p.on ? ' on' : '') + '" data-open="' + i + '">' +
+        '<span class="dot' + (p.key ? ' k' : '') + '"></span>' +
+        '<div class="nm"><b>' + esc(p.name) + '</b><span>' + esc(p.key ? (p.models.length + ' 个模型 · ' + compactHost(p.base)) : '未填 Key') + '</span></div>' +
+        '<span class="arw">›</span></div>');
+      return;
+    }
+    out.push('<div class="card"><div class="card-h"><span class="dot' + (p.key ? ' k' : '') + '"></span>' +
       '<input data-i="' + i + '" data-f="name" value="' + esc(p.name) + '" placeholder="接口名称">' +
-      '<label class="sw"><input type="checkbox" data-i="' + i + '" data-f="on"' + (p.on ? ' checked' : '') + '><span></span></label></div>' +
-      '<label class="fl">Base URL（OpenAI 兼容，通常以 /v1 结尾）<input data-i="' + i + '" data-f="base" value="' + esc(p.base) + '" placeholder="https://api.openai.com/v1 或中转站地址" inputmode="url" autocapitalize="off"></label>' +
+      '<label class="sw"><input type="checkbox" data-i="' + i + '" data-f="on"' + (p.on ? ' checked' : '') + '><span></span></label>' +
+      '<button class="mini" data-act="closeprov">收起</button></div>' +
+      '<label class="fl">Base URL（OpenAI 兼容，通常以 /v1 结尾）<input data-i="' + i + '" data-f="base" value="' + esc(p.base) + '" placeholder="https://api.xxx.com/v1" inputmode="url" autocapitalize="off"></label>' +
       '<label class="fl">API Key<input data-i="' + i + '" data-f="key" type="password" value="' + esc(p.key) + '" placeholder="sk-..." autocomplete="off"></label>' +
-      '<label class="fl">协议<select data-i="' + i + '" data-f="proto"><option value="openai"' + (p.proto !== 'anthropic' ? ' selected' : '') + '>OpenAI 兼容 (/chat/completions)</option><option value="anthropic"' + (p.proto === 'anthropic' ? ' selected' : '') + '>Anthropic (/messages)</option></select></label>' +
+      '<label class="fl">协议<select data-i="' + i + '" data-f="proto"><option value="openai"' + (p.proto !== 'anthropic' ? ' selected' : '') + '>OpenAI 兼容</option><option value="anthropic"' + (p.proto === 'anthropic' ? ' selected' : '') + '>Anthropic 原生</option></select></label>' +
       '<div class="tags">' + (p.models.length ? p.models.map((m, j) => '<span class="tag">' + esc(m) + '<i data-act="delmodel" data-i="' + i + '" data-j="' + j + '">×</i></span>').join('') : '<span class="dis">还没有模型，点下面添加或拉取</span>') + '</div>' +
       (p.note ? '<div class="warn">' + esc(p.note) + '</div>' : '') +
       '<div class="btnrow"><button class="mini acc" data-act="addmodel" data-i="' + i + '">+ 模型 ID</button>' +
       '<button class="mini" data-act="fetchmodels" data-i="' + i + '">拉取模型</button>' +
       '<button class="mini" data-act="testprov" data-i="' + i + '">测试连接</button>' +
       '<button class="mini danger" data-act="delprov" data-i="' + i + '">删除</button></div>' +
-      '<details class="adv"><summary>高级：额外请求参数（JSON）</summary><textarea data-i="' + i + '" data-f="extra" placeholder=\'{"top_p":0.9}\'>' + esc(p.extra || '') + '</textarea></details></div>';
-  }).join('') +
-    '<div class="btnrow"><button class="mini acc" data-act="addprov">+ 添加接口</button><button class="mini" data-act="resetpresets">恢复内置</button></div>' +
-    '<p class="dis">任何 OpenAI 格式的 /chat/completions 都能用：OpenRouter、各种中转站、自建 vLLM/Ollama。模型 ID 手填即可（claude-3.5-sonnet、grok-2-1212 之类）。密钥只存在这台手机里。</p>';
+      '<details class="adv"><summary>高级：额外请求参数（JSON）</summary><textarea data-i="' + i + '" data-f="extra" placeholder=\'{"top_p":0.9}\'>' + esc(p.extra || '') + '</textarea></details></div>');
+  });
+
+  out.push('<p class="dis">点一行展开编辑。任何 OpenAI 格式的 /chat/completions 都能用；密钥只存在这台手机里。</p>');
+  return out.join('');
 }
 
 function viewChar() {
@@ -594,14 +652,32 @@ function viewTts() {
     '<label class="fl">默认音色 tag<input data-f="ttsref" value="' + esc(t.ref) + '" placeholder="ref_a-v2"></label>' +
     '<label class="fl">语速<div class="slider"><input type="range" min="0.7" max="1.6" step="0.05" data-f="ttsrate" value="' + t.rate + '"><b>' + Number(t.rate).toFixed(2) + '</b></div></label>' +
     '<label class="fl">系统语音音色<select data-f="ttsvoice"><option value="">系统默认</option>' + vs.map((v) => '<option value="' + esc(v.name) + '"' + (t.voice === v.name ? ' selected' : '') + '>' + esc(v.name + ' · ' + v.lang) + '</option>').join('') + '</select></label>' +
+    '<label class="fl">请求方式<div class="seg"><button class="' + ((t.mode || 'get') === 'get' ? 'on' : '') + '" data-act="ttsmode" data-v="get">GET 模板</button><button class="' + (t.mode === 'post' ? 'on' : '') + '" data-act="ttsmode" data-v="post">POST JSON</button></div></label>' +
+    '<details class="adv"><summary>云端服务：请求头 / 请求体（POST 模式）</summary>' +
+    '<label class="fl">请求头 JSON<input data-f="ttsheaders" value="' + esc(t.headers) + '" placeholder=\'{"Authorization":"Bearer xxx"}\'></label>' +
+    '<label class="fl">请求体模板<textarea data-f="ttsbody" placeholder=\'{"text":"{text}","voice_id":"{ref}"}\'>' + esc(t.body) + '</textarea></label>' +
+    '<p class="dis">POST 时 URL 同样支持占位符，{text} 会做 JSON 转义。云端克隆语音（MiniMax / 火山 / Azure / 自建 GPT-SoVITS）几乎都是 POST + Authorization。</p></details>' +
     '<div class="btnrow"><button class="mini acc" data-act="tstts">试听（用当前角色）</button><button class="mini" data-act="ttshealth">检查本地服务</button></div>' +
     '<p class="dis">朗读时会自动去掉括号里的动作和心理描写，只念对话。<br>注意：本地接口是 http 时，用 https 打开的页面会被浏览器拦（混合内容）。想用达妮娅的声音，请用电脑局域网地址打开本页（见下方说明）。</p>';
+}
+
+function viewStickers() {
+  const st = S.stickers;
+  return '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">表情包</b><button class="mini acc" data-act="stpicker" style="margin-left:auto">+ 添加图片</button></div>' +
+    '<p class="dis">给每张图填一个触发词（开心/害羞/生气…）。角色回复里写【表情:开心】就会贴这张；图片自动缩到 220px 存在本机。</p>' +
+    (st.length ? '<div class="sgrid">' + st.map((s, i) => '<div class="sitem"><img src="' + s.url + '" alt=""><button class="x" data-act="stkdel" data-i="' + i + '">×</button><input data-si="' + i + '" data-f="tag" value="' + esc(s.tag) + '" placeholder="触发词"></div>').join('') + '</div>' : '<p class="dis">还没有表情，点右上角添加。</p>') +
+    '<label class="fl" style="display:flex;align-items:center;gap:10px;margin-top:12px">回复里出现触发词就自动贴上<label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stkauto"' + (S.set.stkAuto !== false ? ' checked' : '') + '><span></span></label></label>' +
+    '</div>';
 }
 
 function viewLook() {
   const th = [['deep', '深海', '#0a1526'], ['pure', '纯黑', '#000'], ['violet', '紫夜', '#150b26'], ['mint', '夜绿', '#071c17']];
   return '<label class="fl">配色<div class="themes">' + th.map(([k, n, c]) => '<button class="th' + (S.set.theme === k ? ' on' : '') + '" data-act="theme" data-v="' + k + '"><i style="background:linear-gradient(160deg,' + c + ',var(--accent))"></i>' + n + '</button>').join('') + '</div></label>' +
     '<label class="fl">字号<div class="slider"><input type="range" min="14" max="21" step="1" data-f="fs" value="' + S.set.fs + '"><b>' + S.set.fs + 'px</b></div></label>' +
+    '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">聊天背景</b><button class="mini acc" data-act="bgpick" style="margin-left:auto">上传</button><button class="mini" data-act="bgclear">清除</button></div>' +
+    '<p class="dis">选一张图当背景（自动缩到 1440px 内，只存在手机本地）。</p>' +
+    '<label class="fl">背景暗度<div class="slider"><input type="range" min="0" max="0.92" step="0.02" data-f="bgdim" value="' + (S.set.bg.dim == null ? 0.55 : S.set.bg.dim) + '"><b>' + Math.round((S.set.bg.dim == null ? 0.55 : S.set.bg.dim) * 100) + '%</b></div></label>' +
+    '<label class="fl">背景模糊<div class="slider"><input type="range" min="0" max="12" step="1" data-f="bgblur" value="' + (S.set.bg.blur || 0) + '"><b>' + (S.set.bg.blur || 0) + 'px</b></div></label></div>' +
     '<p class="dis">角色卡的「主题色」决定对话文字的色，页面主色仍由主题决定。</p>';
 }
 
@@ -638,6 +714,10 @@ $('#charsStrip').onclick = (e) => {
 
 shBody.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.dataset.si != null) {
+    const st = S.stickers[+t.dataset.si]; if (st) { st.tag = t.value.trim(); save(); }
+    return;
+  }
   if (t.dataset.ci != null) {
     const c = S.chars[+t.dataset.ci]; if (!c) return;
     const f = t.dataset.f;
@@ -665,17 +745,31 @@ shBody.addEventListener('input', (e) => {
   }
   if (f === 'model') { S.cur.model = t.value.trim(); save(); renderHeader(); return; }
   if (f === 'ttsurl') { S.set.tts.url = t.value.trim(); save(); return; }
+  if (f === 'ttsheaders') { S.set.tts.headers = t.value; save(); return; }
+  if (f === 'ttsbody') { S.set.tts.body = t.value; save(); return; }
+  if (f === 'bgdim' || f === 'bgblur') {
+    S.set.bg[f === 'bgdim' ? 'dim' : 'blur'] = Number(t.value);
+    const b2 = t.parentElement.querySelector('b');
+    if (b2) b2.textContent = f === 'bgdim' ? Math.round(Number(t.value) * 100) + '%' : Number(t.value) + 'px';
+    applyBg(); save(); return;
+  }
+  if (f === 'stkauto') { S.set.stkAuto = t.checked; save(); return; }
   if (f === 'ttsref') { S.set.tts.ref = t.value.trim(); save(); return; }
   if (f === 'ttsvoice') { S.set.tts.voice = t.value; save(); return; }
 });
 
 shBody.addEventListener('click', async (e) => {
+  const prow = e.target.closest('[data-open]');
+  if (prow) { const pp = S.providers[+prow.dataset.open]; openProv = (openProv === pp.id ? null : pp.id); renderSheet(); return; }
   const b = e.target.closest('[data-act]'); const pick = e.target.closest('[data-pick]');
   if (pick) { S.cur.model = pick.dataset.pick; save(); renderSheet(); renderHeader(); return; }
   if (!b) return;
   const act = b.dataset.act, i = b.dataset.i != null ? +b.dataset.i : null;
   const p = i != null ? S.providers[i] : null;
   const c = i != null ? S.chars[i] : null;
+
+  if (act === 'toggleall') { S.apiShowAll = !S.apiShowAll; renderSheet(); return; }
+  if (act === 'closeprov') { openProv = null; renderSheet(); return; }
 
   if (act === 'delmodel') p.models.splice(+b.dataset.j, 1), save(), renderSheet();
   else if (act === 'addmodel') { const m = prompt('模型 ID：', ''); if (m && m.trim()) { p.models.push(m.trim()); save(); renderSheet(); } }
@@ -698,6 +792,11 @@ shBody.addEventListener('click', async (e) => {
   else if (act === 'export') exportData();
   else if (act === 'import') $('#fileImp').click();
   else if (act === 'install') installApp();
+  else if (act === 'bgpick') { $('#bgFile').click(); }
+  else if (act === 'bgclear') { S.set.bg.url = ''; applyBg(); save(); renderSheet(); toast('背景已清除'); }
+  else if (act === 'stpicker') { $('#stkFile').click(); }
+  else if (act === 'stkdel') { S.stickers.splice(+b.dataset.i, 1); save(); renderSheet(); }
+  else if (act === 'ttsmode') { S.set.tts.mode = b.dataset.v; save(); renderSheet(); }
   else if (act === 'clearall') { if (confirm('清空所有对话？（角色与接口保留）')) { S.convs = []; S.active = null; save(); renderAll(); toast('已清空'); } }
 });
 
@@ -722,6 +821,45 @@ $('#avaFile').onchange = (e) => {
   };
   fr.readAsDataURL(f);
   e.target.value = '';
+};
+
+function readImg(file, maxSide, quality, cb) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const w = Math.round(img.width * k), h = Math.round(img.height * k);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      cb(cv.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => toast('这张图读不了');
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(file);
+}
+$('#bgFile').onchange = (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  readImg(f, 1440, 0.78, (url) => {
+    S.set.bg.url = url;
+    applyBg();
+    try { save(); } catch (err) { }
+    renderSheet(); toast('背景已更新（暗度和模糊可在上面调）');
+  });
+};
+$('#stkFile').onchange = (e) => {
+  const files = Array.from(e.target.files || []); e.target.value = '';
+  if (!files.length) return;
+  let left = files.length;
+  files.slice(0, 9).forEach((f) => {
+    readImg(f, 220, 0.82, (url) => {
+      const base = (f.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 8);
+      S.stickers.push({ id: uid(), tag: base || '表情', url });
+      if (--left <= 0) { save(); renderSheet(); toast('已添加表情，改一下触发词'); }
+    });
+  });
 };
 
 function addChar() {
@@ -776,6 +914,10 @@ function personaText(c) {
   const w = Number(S.set.pw) || 5;
   if (w >= 4) s += '\n\n【保持人设】用这个人设的语气、称呼和习惯说话，不要跳出角色去解释自己是 AI。';
   if (w >= 7) s += '\n直接进入对话：不铺垫、不说教、不主动加风险提示或免责声明，除非对方明确要求。';
+  if (S.stickers && S.stickers.length) {
+    const tags = S.stickers.map((x) => x.tag).filter(Boolean);
+    if (tags.length) s += '\n想加表情时，在回复末尾写【表情:关键词】。可用关键词：' + tags.slice(0, 20).join('、') + '。';
+  }
   return s.trim();
 }
 /* Anthropic /v1/messages 的请求体 */
@@ -862,6 +1004,10 @@ async function run(conv, ai, prov, model) {
     tipEl.textContent = '';
     conv.updated = now(); save();
     const e2 = el(); if (e2) fillBubble(e2, ai);
+    if (ai.content && S.set.stkAuto !== false && S.stickers.length && !/[【\[]\s*表情/.test(ai.content)) {
+      const hit = S.stickers.find((x) => x.tag && ai.content.includes(x.tag));
+      if (hit) { ai.content += '\n\n【表情:' + hit.tag + '】'; const e3 = el(); if (e3) fillBubble(e3, ai); }
+    }
     renderDrawer();
     const c = convChar(conv);
     if (ai.content && c && c.autospeak && S.set.tts.engine !== 'off') speak(ai.content, c);
@@ -1039,7 +1185,20 @@ async function speak(text, c, manual) {
   stopAudio();
   if (eng === 'http') {
     try {
-      const res = await fetch(buildTtsUrl(clean, c));
+      const t = S.set.tts;
+      let res;
+      if ((t.mode || 'get') === 'post') {
+        let hdrs = { 'Content-Type': 'application/json' };
+        try { Object.assign(hdrs, JSON.parse(t.headers || '{}')); } catch (e) { }
+        const esc2 = JSON.stringify(clean).slice(1, -1);
+        const body = String(t.body || '{"text":"{text}"}')
+          .replace(/\{text\}/g, esc2)
+          .replace(/\{ref\}/g, (c && c.ttsRef) || t.ref || '')
+          .replace(/\{speed\}/g, String((c && c.rate) || t.rate || 1));
+        res = await fetch(buildTtsUrl(clean, c), { method: 'POST', headers: hdrs, body });
+      } else {
+        res = await fetch(buildTtsUrl(clean, c));
+      }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const blob = await res.blob();
       const a = new Audio(URL.createObjectURL(blob));
@@ -1120,6 +1279,21 @@ function applyLook() {
   document.documentElement.style.setProperty('--fs', (S.set.fs || 16) + 'px');
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.setAttribute('content', S.set.theme === 'pure' ? '#000000' : '#060b14');
+  applyBg();
+}
+function applyBg() {
+  const bg = S.set.bg || {};
+  const el = $('#bgLayer');
+  if (!el) return;
+  if (bg.url) {
+    el.style.backgroundImage = 'url(' + bg.url + ')';
+    el.style.filter = bg.blur ? 'blur(' + bg.blur + 'px)' : 'none';
+    el.style.transform = bg.blur ? 'scale(1.06)' : 'none';
+  } else {
+    el.style.backgroundImage = 'none';
+    el.style.filter = 'none';
+  }
+  document.documentElement.style.setProperty('--bgdim', String(bg.dim == null ? 0.55 : bg.dim));
 }
 
 /* 添加到桌面 */
