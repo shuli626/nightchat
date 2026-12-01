@@ -1587,6 +1587,13 @@ $('#btnInstall').onclick = installApp;
 
 /* 启动 */
 load();
+if (!S.libVer) {
+  CHAR_LIB.forEach((e) => {
+    if (!S.chars.some((c) => c.lib === e.id || c.name === e.name)) addLibChar(e, true);
+  });
+  S.libVer = 1;
+  save();
+}
 applyLook();
 if (!S.convs.length) newConv(true);
 else if (!S.active) S.active = S.convs[0].id;
