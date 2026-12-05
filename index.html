@@ -104,6 +104,11 @@ textarea:focus{border-color:var(--accent)}
 .btn.stop{background:#e05a5a;color:#fff}
 .btn.mic{background:var(--panel);color:var(--muted);border:1px solid var(--line);font-size:15px}
 .btn.mic.on{color:var(--accent);border-color:var(--accent)}
+/* 角色立绘（表情差分） */
+.stage{position:fixed;right:-1vw;bottom:calc(62px + env(safe-area-inset-bottom));width:var(--spw,40vw);max-width:300px;height:min(52vh,470px);pointer-events:none;z-index:2;opacity:var(--spop,.82);display:none;transition:opacity .35s;-webkit-mask-image:linear-gradient(to left,#000 62%,rgba(0,0,0,.35) 88%,transparent 100%);mask-image:linear-gradient(to left,#000 62%,rgba(0,0,0,.35) 88%,transparent 100%)}
+body.sprited .stage.on{display:block}
+.stage img{width:100%;height:100%;object-fit:contain;object-position:bottom right;filter:drop-shadow(0 8px 26px rgba(0,0,0,.55));transition:opacity .22s ease,transform .3s ease}
+.stage img.fading{opacity:0;transform:translateY(8px) scale(.985)}
 .tip{margin-top:6px;font-size:.72em;color:var(--muted);text-align:center}
 .stkbar{display:none;gap:8px;overflow-x:auto;padding:2px 2px 8px}
 .stkbar.on{display:flex}
@@ -184,6 +189,7 @@ textarea:focus{border-color:var(--accent)}
 .viewer .vbar{display:flex;gap:10px}
 .viewer .vbar button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;padding:9px 16px;font-size:.85em}
 .dis{font-size:.73em;color:var(--muted);line-height:1.6;margin:6px 0 0}
+.dis a{color:var(--accent)}
 .warn{font-size:.73em;line-height:1.6;margin-top:6px;color:#ffcf8a;background:rgba(255,190,90,.08);border:1px solid rgba(255,190,90,.28);border-radius:8px;padding:5px 8px}
 .adv{margin-top:9px;font-size:.75em;color:var(--muted)}
 .adv summary{cursor:pointer;outline:none}
@@ -213,13 +219,13 @@ textarea:focus{border-color:var(--accent)}
       <button class="btn mic" id="btnPic" aria-label="角色图片" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l5-4 4 3 3-2.5 4 3.5"/></svg></button>
       <button class="btn mic" id="btnStk" aria-label="表情" hidden>☺</button>
       <textarea id="input" rows="1" placeholder="说点什么…（Shift+Enter 换行）"></textarea>
-      <button class="btn mic" id="btnMic" aria-label="语音输入" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
       <button class="btn" id="btnSend" aria-label="发送">↑</button>
     </div>
     <div class="tip" id="tip"></div>
   </div>
 </div>
 
+<div class="stage" id="stage"><img id="stageImg" alt=""></div>
 <div class="mask" id="mask"></div>
 <aside class="drawer" id="drawer">
   <div class="dh">角色<button id="btnNewChar">+ 新建</button></div>
@@ -624,7 +630,8 @@ function fresh() {
       theme: 'deep', fs: 16, temp: 0.8, maxTok: 2048, ctx: 20, think: 'auto', pw: 5,
       tts: { engine: 'system', url: TTS_URL_DEFAULT, ref: 'ref_a-v2', rate: 1, voice: '', mode: 'get', headers: '', body: '' },
       bg: { url: '', dim: 0.55, blur: 0 },
-      autospeak: false
+      autospeak: false, stkAuto: true,
+      sprite: { on: false, size: 'm', op: 0.9 }
     }
   };
 }
@@ -643,6 +650,7 @@ function load() {
     S = Object.assign({}, d, o);
     S.set = Object.assign({}, d.set, o.set || {});
     S.set.tts = Object.assign({}, d.set.tts, (o.set && o.set.tts) || {});
+    S.set.sprite = Object.assign({}, d.set.sprite, (o.set && o.set.sprite) || {});
     if (!Array.isArray(S.providers) || !S.providers.length) S.providers = d.providers;
     S.providers = S.providers.map((p) => ({ id: p.id || uid(), name: p.name || '接口', base: p.base || '', key: p.key || '', models: Array.isArray(p.models) ? p.models : [], on: !!p.on, note: p.note || '', extra: p.extra || '', proto: p.proto || 'openai' }));
     S.providers.forEach((p) => { const pre = PRESETS.find((x) => x.name === p.name); if (pre && pre.note) p.note = pre.note; });
@@ -682,11 +690,111 @@ function save() {
 /* ===================== Markdown（含动作虚化） ===================== */
 let ACTS = [];
 let CURRENT_PIC = '';
+/* ===================== 内置表情库（鸣潮 · 菲比，来源 emoji.wuwa.games） ===================== */
+const STK_DIR = 'chars/stk/';
+const STK_RAW = {
+  "开心": ["p010","p019","p020","p030","p031","p058","p065","p071","p076","p086","p102","p114","p151","p154","p165","p182","p191","p225","p239","p243"],
+  "大笑": ["p107","p112","p207"],
+  "调皮": ["p007","p067","p075","p106","p121","p133","p138","p157","p164","p181","p215"],
+  "害羞": ["p016","p021","p022","p043","p072","p081","p090","p146","p171","p196","p205","p235"],
+  "比心": ["p026","p052","p070","p080","p094","p118","p128","p148","p169","p224","p226"],
+  "撒娇": ["p056","p095","p132","p147","p161"],
+  "可爱": ["p035"],
+  "得意": ["p027","p123","p152","p173","p187","p203","p244"],
+  "期待": ["p033","p130","p153","p162","p228"],
+  "温柔": ["p006","p051","p064","p082","p109","p134","p150","p166","p167","p174","p195","p199","p206","p231","p232","p238","p242"],
+  "平静": ["p001","p015","p040","p089","p104","p119","p126","p129","p185","p204","p222","p240"],
+  "思考": ["p069","p087","p098","p115","p124","p172","p197","p241"],
+  "打招呼": ["p002","p074","p085","p120","p188","p200","p216"],
+  "吃": ["p009","p041","p066","p101","p113","p116","p127","p142","p149","p156","p163","p208","p214","p237"],
+  "疑惑": ["p011","p023","p028","p046","p047","p073","p083","p103","p111","p122","p135","p136","p145","p155","p160","p193","p201","p210","p212","p223"],
+  "惊讶": ["p005","p032","p037","p039","p061","p079","p105","p117","p140","p168","p190","p211","p229","p236"],
+  "慌张": ["p004","p048","p183","p202","p220"],
+  "生气": ["p003","p034","p036","p044","p053","p059","p062","p077","p100","p125","p137","p178","p194"],
+  "不满": [],
+  "委屈": ["p000","p013","p060","p063","p096","p108","p144","p158","p179"],
+  "难过": ["p045","p092","p099","p141","p184","p209","p218","p227"],
+  "哭泣": ["p017","p029","p068","p088","p093","p131","p175","p189","p198","p230"],
+  "无语": ["p008","p014","p018","p025","p038","p042","p049","p055","p057","p097","p110","p139","p159","p170","p176","p177","p180","p217","p219","p221","p234"],
+  "冷淡": ["p012","p050","p054","p091","p213","p233"],
+  "犯困": ["p024","p078","p084","p186","p192"],
+  "拒绝": ["p143"],
+};
+const STK_LIB = Object.keys(STK_RAW).reduce((a, tag) => a.concat(STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
+const STK_KW = {
+  '开心': ['开心', '高兴', '快乐', '好耶', '太好了', '棒', '嘿嘿', '嘻嘻', '耶', '喜欢', '哈哈'],
+  '大笑': ['哈哈', '笑死', '大笑', '笑得', 'hhh', '草', '爆笑'],
+  '调皮': ['调皮', '坏笑', '略略', '不告诉你', '才不', '鬼脸', '嘿嘿', '逗你', '骗你'],
+  '害羞': ['害羞', '脸红', '不好意思', '讨厌啦', '人家', '唔', '羞', '别看我'],
+  '比心': ['喜欢', '爱你', '抱抱', '亲亲', '么么', '想你', '比心', '心意'],
+  '撒娇': ['撒娇', '求求你', '拜托啦', '好不好嘛', '哼唧', '陪陪我'],
+  '可爱': ['可爱', '好可爱', '萌'],
+  '得意': ['得意', '当然', '那是', '厉害吧', '崇拜', '佩服我', '哼'],
+  '期待': ['期待', '想看', '等你', '要来了', '接下来', '一起'],
+  '温柔': ['温柔', '乖', '早点睡', '慢点', '辛苦了', '抱一抱', '别担心', '照顾好'],
+  '平静': ['好的', '知道了', '原来', '这样', '嗯嗯', '安静', '在的'],
+  '思考': ['想', '觉得', '也许', '或许', '如果', '说起来', '估计', '在想', '考虑'],
+  '打招呼': ['你好', '嗨', '早上好', '晚上好', '欢迎', '来了', 'hello'],
+  '吃': ['吃', '好吃', '饿了', '饭', '宵夜', '甜品', '西瓜', '冰淇淋', '尝尝'],
+  '疑惑': ['为什么', '咦', '嗯？', '问号', '奇怪', '不懂', '什么意思', '吗？', '怎么会'],
+  '惊讶': ['真的吗', '居然', '诶', '哇', '天啊', '不会吧', '竟然', '什么鬼', '什么情况', '真的假的'],
+  '慌张': ['慌', '紧张', '怎么办', '糟糕', '完蛋', '救命', '麻烦了'],
+  '生气': ['生气', '哼', '讨厌', '过分', '喂', '气死', '别过分'],
+  '不满': ['不满', '哼', '才不要', '不乐意', '欺负'],
+  '委屈': ['委屈', '欺负', '凭什么', '呜呜', '不理我', '讨厌你'],
+  '难过': ['难过', '伤心', '失落', '寂寞', '孤单', '唉'],
+  '哭泣': ['哭', '眼泪', '呜', '泪', '难过死了', '想哭', '呜呜呜'],
+  '无语': ['无语', '算了', '随便', '呵呵', '懒得', '你确定', '离谱'],
+  '冷淡': ['冷淡', '无聊', '不必', '无所谓', '关我', '没兴趣'],
+  '犯困': ['困', '睡', '晚安', '累了', '休息', '明天再'],
+  '拒绝': ['不行', '不要', '拒绝', '免了', '不可以']
+};
+function stkAll() {
+  const mine = Array.isArray(S.stickers) ? S.stickers : [];
+  if (S.set && S.set.stkLib === false) return mine;
+  return mine.concat(STK_LIB);
+}
+function stkSrc(s) { return (s && (s.url || (STK_DIR + s.f))) || ''; }
+const STK_RECENT = [];
+function pickStickerByText(text, conv) {
+  const all = stkAll();
+  if (!all.length) return null;
+  const t = String(text || '');
+  let best = [], bestScore = 0;
+  Object.keys(STK_KW).forEach((tag) => {
+    const pool = all.filter((s) => s.tag === tag);
+    if (!pool.length) return;
+    let sc = 0;
+    STK_KW[tag].forEach((k) => { if (t.indexOf(k) >= 0) sc += k.length > 1 ? 2 : 1; });
+    if (sc > bestScore) { bestScore = sc; best = pool; }
+    else if (sc === bestScore && sc > 0) best = best.concat(pool);
+  });
+  if (!best.length) {
+    best = all.filter((s) => s.tag === '平静' || s.tag === '温柔' || s.tag === '开心' || s.tag === '无语');
+  }
+  if (!best.length) best = all;
+  const cid = (conv && conv.id) || 'x';
+  const keyOf = (s) => cid + '|' + (s.f || s.id);
+  const fresh = best.filter((s) => STK_RECENT.indexOf(keyOf(s)) < 0);
+  const pool = fresh.length ? fresh : best;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const key = keyOf(pick);
+  STK_RECENT.push(key);
+  if (STK_RECENT.length > 16) STK_RECENT.shift();
+  return pick;
+}
+function stripStk(t) { return String(t || '').replace(/[【\[]\s*表情[^】\]]*[】\]]/g, '').trim(); }
 function findSticker(tag) {
   const q = String(tag || '').trim();
   if (!q) return null;
-  return S.stickers.find((s) => s.tag && s.tag.trim() === q) || S.stickers.find((s) => s.tag && q.includes(s.tag.trim())) || null;
+  const all = stkAll();
+  if (q.charAt(0) === '#') {
+    const key = q.slice(1);
+    return all.find((s) => s.id === key) || all.find((s) => s.f && s.f.replace(/\.webp$/i, '') === key) || null;
+  }
+  return all.find((s) => s.tag && s.tag.trim() === q) || all.find((s) => s.tag && q.indexOf(s.tag.trim()) >= 0) || null;
 }
+
 function inlineMd(s) {
   const imgs = [], links = [];
   // 顺序很重要：先把 ![](图) 和 [文](链) 抠出来，否则括号会被当成动作描写
@@ -722,10 +830,10 @@ function inlineMd(s) {
   // 动作回填
   t = t.replace(/\u0000(\d+)\u0000/g, (m, i) => '<span class="act">' + esc(ACTS[+i] || '') + '</span>');
   // 表情包
-  if (S.stickers && S.stickers.length) {
+  if (stkAll().length) {
     t = t.replace(/[【\[]\s*表情\s*[:：]\s*([^】\]]{1,20})[】\]]/g, (m, tag) => {
       const st = findSticker(tag);
-      return st ? '<img class="sticker" src="' + st.url + '" alt="表情">' : '';
+      return st ? '<img class="sticker" src="' + esc(stkSrc(st)) + '" alt="表情">' : '';
     });
   }
   return t;
@@ -842,6 +950,114 @@ function renderHeader() {
 }
 const shortModel = (m) => (m.length > 15 ? m.slice(0, 14) + '…' : m);
 
+/* ===================== 角色立绘 · 表情差分 ===================== */
+/* 情绪用酒馆（SillyTavern）那套命名，chub 的表情包 zip 可以直接用 */
+const EMO_LIST = ['neutral', 'joy', 'amusement', 'love', 'caring', 'embarrassment', 'sadness', 'grief', 'anger', 'annoyance', 'disapproval', 'disgust', 'confusion', 'curiosity', 'surprise', 'fear', 'nervousness', 'disappointment', 'excitement', 'pride', 'relief', 'optimism', 'approval', 'admiration', 'desire', 'realization', 'remorse', 'gratitude', 'sleepy'];
+const EMO_CN = { neutral: '平静', joy: '开心', amusement: '好笑', love: '亲昵', caring: '关心', embarrassment: '害羞', sadness: '难过', grief: '悲慟', anger: '生气', annoyance: '不耐', disapproval: '不认同', disgust: '嫌弃', confusion: '困惑', curiosity: '好奇', surprise: '惊讶', fear: '害怕', nervousness: '紧张', disappointment: '失望', excitement: '兴奋', pride: '得意', relief: '释然', optimism: '期待', approval: '认同', admiration: '佩服', desire: '渴望', realization: '恍然', remorse: '后悔', gratitude: '感激', sleepy: '困倦' };
+/* 模型写【情绪:关键词】时也走这张表，中文名/英文名都认 */
+const EMO_HINT = {
+  joy: ['开心', '高兴', '愉快', '喜悦', '雀跃', '笑出声', '笑起来', '嘴角上扬', 'joy', 'happy', 'smile'],
+  amusement: ['好笑', '噗', '忍俊不禁', '觉得有趣', '打趣', '哏', 'amuse', 'chuckle'],
+  excitement: ['兴奋', '激动', '眼睛一亮', '雀跃', 'excite'],
+  pride: ['得意', '自豪', '骄傲', '扬了扬头', 'pride', 'proud'],
+  love: ['喜欢', '抱', '依偎', '亲昵', '温柔地', '撒娇', '贴近', '揉', 'love', 'hug', 'affection'],
+  caring: ['关心', '担心', '没事吧', '拍了拍', '哄', '嘘寒问暖', 'care'],
+  admiration: ['佩服', '赞叹', '崇拜', '了不起', 'admire'],
+  embarrassment: ['害羞', '脸红', '不好意思', '红着脸', '别过头', '羞', 'embarrass', 'blush'],
+  nervousness: ['紧张', '不安', '心跳', '手指绞', 'nervous'],
+  sadness: ['难过', '伤心', '失落', '低落', '沮丧', '泪', '哭', '叹', '低头', '声音很轻', '声音有点闷', '沉默', 'sad', 'sigh'],
+  grief: ['悲慟', '哽咽', '失去', 'grief'],
+  remorse: ['后悔', '抱歉', '对不起', '歉疚', 'remorse', 'apolog'],
+  disappointment: ['失望', '可惜', '算了', 'disappoint'],
+  anger: ['生气', '恼怒', '愤怒', '火大', '不爽', '瞪', 'anger', 'angry'],
+  annoyance: ['皱眉', '不耐', '啧', '嫌弃地', '拿你没辙', 'annoy'],
+  disapproval: ['摇头', '不认同', '反对', '不同意', 'disapprov'],
+  disgust: ['恶心', '厌厌', '厌恶', 'disgust'],
+  curiosity: ['好奇', '打量', '歪头', '感兴趣', 'curious'],
+  confusion: ['疑惑', '困惑', '不解', '歪了歪头', 'confus'],
+  realization: ['恍然', '原来如此', '意识到', '明白了', 'realiz'],
+  surprise: ['惊讶', '吃惊', '意外', '愣', '震惊', '咦', '哎？', '诶？', 'surprise', 'shock'],
+  fear: ['害怕', '惊恐', '恐惧', '发抖', 'fear', 'scared'],
+  relief: ['松口气', '释然', '放心', '舒了口气', 'relief'],
+  optimism: ['期待', '会好的', '乐观', 'optimis'],
+  approval: ['点头', '赞同', '认可', '不错', 'approv'],
+  desire: ['渴望', '想要', '心动', 'desire'],
+  gratitude: ['感激', '谢谢你', '感谢', 'gratitude'],
+  sleepy: ['困', '打哈欠', '想睡', '睡意', '迷迷糊糊', 'sleepy', 'yawn']
+};
+/* 立绘目录约定：chars/expr/<角色头像文件名>/<emotion>.jpg|png
+   角色上可用 exprDir 覆盖（例如 chars/expr/custom-neko/） */
+function exprBase(c) {
+  if (!c) return null;
+  if (c.exprDir) return String(c.exprDir).replace(/\/?$/, '/');
+  const m = String(c.avatar || '').match(/^chars\/(?:[^\/]+\/)?([^\/.]+)\.(?:jpe?g|png|webp)$/i);
+  return m ? 'chars/expr/' + m[1] + '/' : null;
+}
+function detectEmo(text) {
+  const s = String(text || '');
+  const tag = s.match(/[【\[]\s*(?:情绪|表情|emotion|mood)\s*[:：]\s*([^】\]]{1,12})[】\]]/);
+  if (tag) {
+    const t = tag[1].trim().toLowerCase();
+    for (const k of Object.keys(EMO_HINT)) if (EMO_HINT[k].some((w) => t.includes(String(w).toLowerCase())) || t === k) return k;
+    for (const k of Object.keys(EMO_CN)) if (t.includes(EMO_CN[k])) return k;
+  }
+  const acts = (s.match(/[（(][^）)]{0,80}[）)]/g) || []).join('');
+  const low = s.toLowerCase();
+  let best = 'neutral', score = 0;
+  for (const k of Object.keys(EMO_HINT)) {
+    let n = 0;
+    for (const w of EMO_HINT[k]) {
+      const wl = String(w).toLowerCase();
+      let idx = low.indexOf(wl);
+      while (idx >= 0) { n += 1 + (low.length - idx) / (low.length * 3); idx = low.indexOf(wl, idx + wl.length); }
+      if (acts && acts.includes(w)) n += 1.6;
+    }
+    if (n > score) { score = n; best = k; }
+  }
+  return score > 0 ? best : 'neutral';
+}
+function applySprite() {
+  const sp = S.set.sprite || {};
+  document.body.classList.toggle('sprited', !!sp.on);
+  const sizes = { s: '30vw', m: '40vw', l: '56vw' };
+  document.documentElement.style.setProperty('--spw', sizes[sp.size || 'm'] || sizes.m);
+  document.documentElement.style.setProperty('--spop', String(sp.op == null ? 0.9 : sp.op));
+}
+let spriteKey = '';
+function setSprite(c, emo) {
+  const stage = $('#stage'), img = $('#stageImg');
+  if (!stage || !img) return;
+  const base = exprBase(c);
+  const e = emo || 'neutral';
+  const key = base ? base + '#' + e : '';
+  if (key === spriteKey) return;
+  spriteKey = key;
+  if (!base) { stage.classList.remove('on'); return; }
+  const list = [base + e + '.jpg', base + e + '.png'];
+  if (e !== 'neutral') list.push(base + 'neutral.jpg', base + 'neutral.png');
+  let i = 0;
+  const next = () => {
+    if (i >= list.length) { stage.classList.remove('on'); spriteKey = ''; return; }
+    img.src = list[i++];
+  };
+  img.classList.add('fading');
+  img.onerror = next;
+  img.onload = () => { stage.classList.add('on'); img.classList.remove('fading'); };
+  next();
+}
+function updateStage() {
+  const stage = $('#stage');
+  if (!stage) return;
+  if (!(S.set.sprite && S.set.sprite.on)) { stage.classList.remove('on'); return; }
+  const conv = activeConv();
+  if (!conv) { stage.classList.remove('on'); return; }
+  const c = convChar(conv);
+  let lastAi = null;
+  for (let i = conv.msgs.length - 1; i >= 0; i--) { if (conv.msgs[i].role !== 'user') { lastAi = conv.msgs[i]; break; } }
+  setSprite(c, lastAi ? detectEmo(lastAi.content) : 'neutral');
+}
+window.NC_SPRITE = { setSprite, updateStage, detectEmo, exprBase, applySprite, EMO_CN };
+
 function renderChat() {
   const conv = activeConv();
   chatEl.innerHTML = '';
@@ -856,6 +1072,7 @@ function renderChat() {
   }
   if (!conv.msgs.length) { renderEmpty(c); renderHeader(); return; }
   conv.msgs.forEach((m, i) => { const el = bubble(m, c); el.dataset.mi = i; chatEl.appendChild(el); });
+  updateStage();
   renderHeader();
   scrollBottom(true);
 }
@@ -954,7 +1171,7 @@ $('#btnPic').onclick = () => {
 };
 function refreshStkBtn() {
   const b = $('#btnStk');
-  if (b) b.hidden = !(S.stickers && S.stickers.length);
+  if (b) b.hidden = !stkAll().length;
 }
 function sendSticker(url) {
   const conv = activeConv() || newConv(true);
@@ -965,8 +1182,9 @@ function sendSticker(url) {
 }
 $('#btnStk').onclick = () => {
   if (stkBarEl.classList.contains('on')) { stkBarEl.classList.remove('on'); return; }
-  if (!S.stickers.length) { openSheet('stk'); return; }
-  stkBarEl.innerHTML = S.stickers.map((s) => '<img src="' + s.url + '" data-url="' + s.url + '" title="' + esc(s.tag) + '">').join('');
+  const all = stkAll();
+  if (!all.length) { openSheet('stk'); return; }
+  stkBarEl.innerHTML = all.map((s) => '<img src="' + esc(stkSrc(s)) + '" data-url="' + esc(stkSrc(s)) + '" title="' + esc(s.tag) + '">').join('');
   stkBarEl.classList.add('on');
 };
 stkBarEl.onclick = (e) => {
@@ -1145,7 +1363,14 @@ function viewTts() {
 
 function viewStickers() {
   const st = S.stickers;
-  return '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">表情包</b><button class="mini acc" data-act="stpicker" style="margin-left:auto">+ 添加图片</button></div>' +
+  const libOn = S.set.stkLib !== false;
+  const libTags = [];
+  STK_LIB.forEach((s) => { if (libTags.indexOf(s.tag) < 0) libTags.push(s.tag); });
+  return '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">内置表情库 · 鸣潮</b><label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stklib"' + (libOn ? ' checked' : '') + '><span></span></label></div>' +
+    '<p class="dis">免费共享来源：<a href="https://emoji.wuwa.games/" target="_blank" rel="noopener">呜哇小站 · 表情包仓鼠库</a>（菲比静态表情），共 ' + STK_LIB.length + ' 张，已按情绪打好标签：' + libTags.join(' / ') + '。</p>' +
+    '<p class="dis">开着时，角色每条回复都会自动配一张和这句话情绪最接近的表情；也可以手动写【表情:关键词】指定。</p>' +
+    '<div class="sgrid">' + STK_LIB.filter((s, i) => i % 6 === 0).slice(0, 40).map((s) => '<div class="sitem"><img src="' + esc(stkSrc(s)) + '" alt="" title="' + esc(s.tag) + '"></div>').join('') + '</div></div>' +
+    '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">我的表情包</b><button class="mini acc" data-act="stpicker" style="margin-left:auto">+ 添加图片</button></div>' +
     '<p class="dis">给每张图填一个触发词（开心/害羞/生气…）。角色回复里写【表情:开心】就会贴这张；图片自动缩到 220px 存在本机。</p>' +
     (st.length ? '<div class="sgrid">' + st.map((s, i) => '<div class="sitem"><img src="' + s.url + '" alt=""><button class="x" data-act="stkdel" data-i="' + i + '">×</button><input data-si="' + i + '" data-f="tag" value="' + esc(s.tag) + '" placeholder="触发词"></div>').join('') + '</div>' : '<p class="dis">还没有表情，点右上角添加。</p>') +
     '<label class="fl" style="display:flex;align-items:center;gap:10px;margin-top:12px">回复里出现触发词就自动贴上<label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stkauto"' + (S.set.stkAuto !== false ? ' checked' : '') + '><span></span></label></label>' +
@@ -1162,7 +1387,12 @@ function viewLook() {
     '<p class="dis">选一张图当背景（自动缩到 1440px 内，只存在手机本地）。</p>' +
     '<label class="fl">背景暗度<div class="slider"><input type="range" min="0" max="0.92" step="0.02" data-f="bgdim" value="' + (S.set.bg.dim == null ? 0.55 : S.set.bg.dim) + '"><b>' + Math.round((S.set.bg.dim == null ? 0.55 : S.set.bg.dim) * 100) + '%</b></div></label>' +
     '<label class="fl">背景模糊<div class="slider"><input type="range" min="0" max="12" step="1" data-f="bgblur" value="' + (S.set.bg.blur || 0) + '"><b>' + (S.set.bg.blur || 0) + 'px</b></div></label></div>' +
-    '<p class="dis">角色卡的「主题色」决定对话文字的色，页面主色仍由主题决定。</p>';
+    '<p class="dis">角色卡的「主题色」决定对话文字的色，页面主色仍由主题决定。</p>' +
+    '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">角色立绘 · 表情差分</b></div>' +
+    '<label class="fl" style="display:flex;align-items:center;gap:10px;margin-top:8px">在对话里显示立绘<label class="sw" style="margin-left:auto"><input type="checkbox" data-f="spron"' + (S.set.sprite && S.set.sprite.on ? ' checked' : '') + '><span></span></label></label>' +
+    '<label class="fl">立绘大小<div class="seg three">' + [['s', '小'], ['m', '中'], ['l', '大']].map(([k, n]) => '<button data-act="sprsize" data-v="' + k + '" class="' + (((S.set.sprite && S.set.sprite.size) || 'm') === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div></label>' +
+    '<label class="fl">透明度<div class="slider"><input type="range" min="0.35" max="1" step="0.05" data-f="sprop" value="' + (S.set.sprite && S.set.sprite.op != null ? S.set.sprite.op : 0.9) + '"><b>' + Math.round((S.set.sprite && S.set.sprite.op != null ? S.set.sprite.op : 0.9) * 100) + '%</b></div></label>' +
+    '<p class="dis">图片按情绪自动切换（看表情/动作描写，也可读【情绪:害羞】）。目录用 <code>chars/expr/&lt;头像文件名&gt;/</code>，文件名直接沿用酒馆那套：neutral / joy / amusement / love / caring / embarrassment / sadness / anger / annoyance / surprise / fear / nervousness / disappointment / pride / relief / curiosity / confusion …… chub 表情包 zip 解压进来就能用；缺图自动退回 neutral，整组没有就不显示。</p></div>';
 }
 
 function viewData() {
@@ -1239,6 +1469,13 @@ shBody.addEventListener('input', (e) => {
     applyBg(); save(); return;
   }
   if (f === 'stkauto') { S.set.stkAuto = t.checked; save(); return; }
+    if (f === 'stklib') { S.set.stkLib = t.checked; save(); renderChat(); renderSheet(); return; }
+  if (f === 'spron') { S.set.sprite = Object.assign({}, S.set.sprite, { on: t.checked }); applySprite(); updateStage(); save(); return; }
+  if (f === 'sprop') {
+    S.set.sprite = Object.assign({}, S.set.sprite, { op: Number(t.value) });
+    const b3 = t.parentElement.querySelector('b'); if (b3) b3.textContent = Math.round(Number(t.value) * 100) + '%';
+    applySprite(); save(); return;
+  }
   if (f === 'imgmsg') { S.set.imgMsg = t.checked; save(); renderChat(); return; }
   if (f === 'ttsref') { S.set.tts.ref = t.value.trim(); save(); return; }
   if (f === 'ttsvoice') { S.set.tts.voice = t.value; save(); return; }
@@ -1265,6 +1502,7 @@ shBody.addEventListener('click', async (e) => {
   else if (act === 'fetchmodels') await fetchModels(p, b);
   else if (act === 'testprov') await testProv(p, b);
   else if (act === 'theme') { S.set.theme = b.dataset.v; applyLook(); save(); renderSheet(); }
+  else if (act === 'sprsize') { S.set.sprite = Object.assign({}, S.set.sprite, { size: b.dataset.v }); applySprite(); renderSheet(); save(); }
   else if (act === 'think') { S.set.think = b.dataset.v; save(); renderSheet(); renderChat(); }
   else if (act === 'newchar') addChar();
   else if (act === 'lib') { SETTAB = 'lib'; renderSheet(); }
@@ -1443,21 +1681,7 @@ inputEl.addEventListener('keydown', (e) => {
 });
 sendEl.onclick = () => { if (streaming) stopStream(); else send(); };
 
-/* 语音输入 */
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let recog = null;
-if (SR) {
-  const mic = $('#btnMic'); mic.hidden = false;
-  mic.onclick = () => {
-    if (recog) { recog.stop(); return; }
-    recog = new SR(); recog.lang = 'zh-CN'; recog.interimResults = true; recog.continuous = false;
-    recog.onresult = (ev) => { let s = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) s += ev.results[i][0].transcript; inputEl.value = s; autoGrow(); };
-    recog.onend = () => { recog = null; mic.classList.remove('on'); };
-    recog.onerror = () => { recog = null; mic.classList.remove('on'); toast('语音识别不可用'); };
-    mic.classList.add('on');
-    try { recog.start(); } catch (err) { recog = null; mic.classList.remove('on'); }
-  };
-}
+/* 语音输入已移除（麦克风由用户要求删除） */
 
 /* ===================== 发送 ===================== */
 /* ---- 世界书（原卡 lorebook，按关键词触发） ---- */
@@ -1506,11 +1730,13 @@ function personaText(c) {
   const w = Number(S.set.pw) || 5;
   if (w >= 4) s += '\n\n【保持人设】用这个人设的语气、称呼和习惯说话，不要跳出角色去解释自己是 AI。';
   if (w >= 7) s += '\n直接进入对话：不铺垫、不说教、不主动加风险提示或免责声明，除非对方明确要求。';
-  if (S.stickers && S.stickers.length) {
-    const tags = S.stickers.map((x) => x.tag).filter(Boolean);
-    if (tags.length) s += '\n想加表情时，在回复末尾写【表情:关键词】。可用关键词：' + tags.slice(0, 20).join('、') + '。';
+  if (stkAll().length) {
+    const tags = [];
+    stkAll().forEach((x) => { if (x.tag && tags.indexOf(x.tag) < 0) tags.push(x.tag); });
+    if (tags.length) s += '\n想加表情时，在回复末尾写【表情:关键词】。可用关键词：' + tags.slice(0, 24).join('、') + '。';
   }
   if (c && c.pic) s += '\n想发自己的照片时，在回复里单独写【图】，系统会贴出你的立绘；不要自己编图片链接。';
+  if (S.set.sprite && S.set.sprite.on) s += '\n每次回复可以在最末尾加一个情绪标记，格式如【情绪:害羞】。可用：平静、开心、好笑、亲昵、关心、害羞、难过、生气、不耐、困惑、好奇、惊讶、害怕、紧张、失望、兴奋、得意、释然、期待、认同、佩服、后悔、感激、困倦。只写一个，不要解释。';
   if (ACTIVE_LORE) s += '\n\n【世界书·本回合相关设定（原卡）】\n' + ACTIVE_LORE;
   return s.trim();
 }
@@ -1519,7 +1745,7 @@ function anthropicBody(conv, model) {
   const sys = personaText(convChar(conv));
   const hist = conv.msgs.filter((m) => !m.pending && !m.err && m.content)
     .slice(-Math.max(2, S.set.ctx))
-    .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+    .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: stripStk(m.content) }));
   if (hist.length && hist[0].role === 'assistant') hist.unshift({ role: 'user', content: '（继续）' });
   const out = { model, max_tokens: Number(S.set.maxTok), stream: true, temperature: Math.min(1, Number(S.set.temp) || 0.8), messages: hist };
   if (sys) out.system = sys;
@@ -1536,7 +1762,7 @@ function buildPayload(conv) {  const msgs = [];
   const sys = personaText(convChar(conv));
   if (sys) msgs.push({ role: 'system', content: sys });
   const hist = conv.msgs.filter((m) => !m.pending && !m.err && m.content)
-    .slice(-Math.max(2, S.set.ctx)).map((m) => ({ role: m.role, content: m.content }));
+    .slice(-Math.max(2, S.set.ctx)).map((m) => ({ role: m.role, content: stripStk(m.content) }));
   const w = Number(S.set.pw) || 5;
   if (w >= 9 && hist.length) {
     const last = hist[hist.length - 1];
@@ -1604,10 +1830,15 @@ async function run(conv, ai, prov, model) {
     tipEl.textContent = '';
     conv.updated = now(); save();
     const e2 = el(); if (e2) fillBubble(e2, ai);
-    if (ai.content && S.set.stkAuto !== false && S.stickers.length && !/[【\[]\s*表情/.test(ai.content)) {
-      const hit = S.stickers.find((x) => x.tag && ai.content.includes(x.tag));
-      if (hit) { ai.content += '\n\n【表情:' + hit.tag + '】'; const e3 = el(); if (e3) fillBubble(e3, ai); save(); }
+    if (ai.content && S.set.stkAuto !== false && stkAll().length && !/[【\[]\s*表情/.test(ai.content)) {
+      const hit = pickStickerByText(ai.content, conv);
+      if (hit) {
+        const key = String(hit.f || hit.id || '').replace(/\.webp$/i, '');
+        ai.content += '\n\n【表情:#' + key + '】';
+        const e3 = el(); if (e3) fillBubble(e3, ai); save();
+      }
     }
+    updateStage();
     renderDrawer();
     const c = convChar(conv);
     if (ai.content && c && c.autospeak && S.set.tts.engine !== 'off') speak(ai.content, c);
@@ -1759,6 +1990,7 @@ function ttsClean(t) {
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[【\[]\s*表情[^】\]]*[】\]]/g, '')
     .replace(/[*_#>~|]/g, '')
     .replace(/^\s*[-+]\s+/gm, '')
     .replace(/\s+/g, ' ')
@@ -1941,6 +2173,7 @@ function applyLook() {
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.setAttribute('content', S.set.theme === 'pure' ? '#000000' : '#060b14');
   applyBg();
+  applySprite();
 }
 function applyBg() {
   const bg = S.set.bg || {};
