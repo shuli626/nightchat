@@ -111,7 +111,11 @@ body.sprited .stage.on{display:block}
 .stage img.fading{opacity:0;transform:translateY(8px) scale(.985)}
 .tip{margin-top:6px;font-size:.72em;color:var(--muted);text-align:center}
 .stkbar{display:none;gap:8px;overflow-x:auto;padding:2px 2px 8px}
-.stkbar.on{display:flex}
+.stkbar.on{display:block}
+.stkchips{display:flex;gap:6px;overflow-x:auto;padding:0 2px 6px}
+.stkchips button{flex:none;font-size:.72em;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted)}
+.stkchips button.on{background:var(--accent);color:#04202b;border-color:transparent}
+.stkimgs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
 .stkbar img{width:50px;height:50px;flex:none;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 
 /* 抽屉 / 弹层 */
@@ -693,33 +697,34 @@ let CURRENT_PIC = '';
 /* ===================== 内置表情库（鸣潮 · 菲比，来源 emoji.wuwa.games） ===================== */
 const STK_DIR = 'chars/stk/';
 const STK_RAW = {
-  "开心": ["p010","p019","p020","p030","p031","p058","p065","p071","p076","p086","p102","p114","p151","p154","p165","p182","p191","p225","p239","p243"],
-  "大笑": ["p107","p112","p207"],
-  "调皮": ["p007","p067","p075","p106","p121","p133","p138","p157","p164","p181","p215"],
-  "害羞": ["p016","p021","p022","p043","p072","p081","p090","p146","p171","p196","p205","p235"],
-  "比心": ["p026","p052","p070","p080","p094","p118","p128","p148","p169","p224","p226"],
-  "撒娇": ["p056","p095","p132","p147","p161"],
-  "可爱": ["p035"],
-  "得意": ["p027","p123","p152","p173","p187","p203","p244"],
-  "期待": ["p033","p130","p153","p162","p228"],
-  "温柔": ["p006","p051","p064","p082","p109","p134","p150","p166","p167","p174","p195","p199","p206","p231","p232","p238","p242"],
-  "平静": ["p001","p015","p040","p089","p104","p119","p126","p129","p185","p204","p222","p240"],
-  "思考": ["p069","p087","p098","p115","p124","p172","p197","p241"],
-  "打招呼": ["p002","p074","p085","p120","p188","p200","p216"],
-  "吃": ["p009","p041","p066","p101","p113","p116","p127","p142","p149","p156","p163","p208","p214","p237"],
-  "疑惑": ["p011","p023","p028","p046","p047","p073","p083","p103","p111","p122","p135","p136","p145","p155","p160","p193","p201","p210","p212","p223"],
-  "惊讶": ["p005","p032","p037","p039","p061","p079","p105","p117","p140","p168","p190","p211","p229","p236"],
+  "开心": ["p010","p019","p020","p030","p031","p058","p065","p071","p076","p086","p102","p114","p151","p154","p165","p182","p191","p225","p239","p243","carte-18","carte-117","carte-252","fro-12","fro-66","chisa-28","chisa-96","chisa-116","carl-36","carl-78","morn-15","morn-63","lili-17","jin-2","jin-12","aim-5","aim-14","aim-17"],
+  "大笑": ["p107","p112","p207","lili-27"],
+  "调皮": ["p007","p067","p075","p106","p121","p133","p138","p157","p164","p181","p215","carte-225","fro-156","chisa-80","carl-30","shore-63","lili-28","dan-8","dan-11"],
+  "害羞": ["p016","p021","p022","p043","p072","p081","p090","p146","p171","p196","p205","p235","fro-126","chisa-8","chisa-32","chisa-92","carl-6","carl-72","shore-57","morn-60","morn-78","dan-7","aim-10"],
+  "比心": ["p026","p052","p070","p080","p094","p118","p128","p148","p169","p224","p226","carte-72","carte-135","shore-36","shore-51","lili-2","lili-6","dan-9","dan-18","aim-7"],
+  "撒娇": ["p056","p095","p132","p147","p161","carte-216","fro-96","chisa-84","morn-21"],
+  "可爱": ["p035","carl-33","lili-25","jin-4","jin-14","jin-25"],
+  "得意": ["p027","p123","p152","p173","p187","p203","p244","shore-21","shore-27"],
+  "期待": ["p033","p130","p153","p162","p228","lili-1","lili-16","lili-22","jin-19"],
+  "温柔": ["p006","p051","p064","p082","p109","p134","p150","p166","p167","p174","p195","p199","p206","p231","p232","p238","p242","carte-27","carte-234","fro-30","fro-168","carl-45","shore-12","morn-84","lili-7","aim-4","aim-22","aim-25"],
+  "平静": ["p001","p015","p040","p089","p104","p119","p126","p129","p185","p204","p222","p240","carte-9","chisa-0","carl-15","morn-51","lili-9","dan-21","aim-13"],
+  "思考": ["p069","p087","p098","p115","p124","p172","p197","p241","chisa-16","shore-30","dan-3","aim-1"],
+  "打招呼": ["p002","p074","p085","p120","p188","p200","p216","carl-81","shore-6","shore-87","morn-30","dan-16","jin-24","aim-15"],
+  "吃": ["p009","p041","p066","p101","p113","p116","p127","p142","p149","p156","p163","p208","p214","p237","carte-36","fro-42","carl-0","carl-51","lili-3","jin-3","jin-9","jin-22","aim-21","aim-26"],
+  "疑惑": ["p011","p023","p028","p046","p047","p073","p083","p103","p111","p122","p135","p136","p145","p155","p160","p193","p201","p210","p212","p223","carte-63","chisa-44","chisa-60","shore-18","shore-84","dan-5","dan-12"],
+  "惊讶": ["p005","p032","p037","p039","p061","p079","p105","p117","p140","p168","p190","p211","p229","p236","fro-60","fro-138","chisa-20","carl-63","shore-66","morn-3","lili-4","lili-24","dan-25","aim-18"],
   "慌张": ["p004","p048","p183","p202","p220"],
-  "生气": ["p003","p034","p036","p044","p053","p059","p062","p077","p100","p125","p137","p178","p194"],
-  "不满": [],
-  "委屈": ["p000","p013","p060","p063","p096","p108","p144","p158","p179"],
-  "难过": ["p045","p092","p099","p141","p184","p209","p218","p227"],
-  "哭泣": ["p017","p029","p068","p088","p093","p131","p175","p189","p198","p230"],
-  "无语": ["p008","p014","p018","p025","p038","p042","p049","p055","p057","p097","p110","p139","p159","p170","p176","p177","p180","p217","p219","p221","p234"],
-  "冷淡": ["p012","p050","p054","p091","p213","p233"],
-  "犯困": ["p024","p078","p084","p186","p192"],
+  "生气": ["p003","p034","p036","p044","p053","p059","p062","p077","p100","p125","p137","p178","p194","fro-24","chisa-52","chisa-68","morn-48","dan-4","dan-14","jin-7"],
+  "不满": ["chisa-4","morn-9","morn-66"],
+  "委屈": ["p000","p013","p060","p063","p096","p108","p144","p158","p179","carte-126","fro-0","fro-72","chisa-48","morn-87","aim-16"],
+  "难过": ["p045","p092","p099","p141","p184","p209","p218","p227","carte-81","fro-90","morn-27","dan-10"],
+  "哭泣": ["p017","p029","p068","p088","p093","p131","p175","p189","p198","p230","carte-180","chisa-56","morn-42","lili-13"],
+  "无语": ["p008","p014","p018","p025","p038","p042","p049","p055","p057","p097","p110","p139","p159","p170","p176","p177","p180","p217","p219","p221","p234","carte-171","fro-6","carl-21","carl-57"],
+  "冷淡": ["p012","p050","p054","p091","p213","p233","carte-90","fro-18","carl-3","shore-48","dan-0","jin-23"],
+  "犯困": ["p024","p078","p084","p186","p192","carte-0","shore-0","shore-78","morn-0","jin-18","jin-26"],
   "拒绝": ["p143"],
 };
+const STK_CHARS = {"p":"菲比","carte":"卡提希娅","fro":"弗洛洛","chisa":"千咲","carl":"珂莱塔","shore":"守岸人","morn":"莫宁","lili":"莉莉","dan":"达妮娅","jin":"今汐","aim":"爱弥斯"};
 const STK_LIB = Object.keys(STK_RAW).reduce((a, tag) => a.concat(STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
 const STK_KW = {
   '开心': ['开心', '高兴', '快乐', '好耶', '太好了', '棒', '嘿嘿', '嘻嘻', '耶', '爱你'],
@@ -747,7 +752,7 @@ const STK_KW = {
   '无语': ['无语', '算了', '随便', '呵呵', '懒得', '你确定', '离谱'],
   '冷淡': ['冷淡', '无聊', '不必', '无所谓', '关我', '没兴趣'],
   '犯困': ['困', '睡', '晚安', '累了', '休息', '明天再'],
-  '拒绝': ['不行', '不要', '拒绝', '免了', '不可以']
+  '拒绝': ['不行', '不要了', '不要啦', '拒绝', '免了', '不可以', '才不要']
 };
 function stkAll() {
   const mine = Array.isArray(S.stickers) ? S.stickers : [];
@@ -756,14 +761,39 @@ function stkAll() {
 }
 function stkSrc(s) { return (s && (s.url || (STK_DIR + s.f))) || ''; }
 const STK_RECENT = [];
+const STK_LAST = {};
 function stkKey(s) { return String((s && (s.f || s.id)) || '').replace(/\.webp$/i, ''); }
+function stkCharOf(s) {
+  const f = String((s && s.f) || '');
+  if (!f) return 'mine';
+  const i = f.indexOf('-');
+  return i > 0 ? f.slice(0, i) : 'p';
+}
 function pickFromPool(pool, conv) {
   if (!pool || !pool.length) return null;
   const cid = (conv && conv.id) || 'x';
   const keyOf = (s) => cid + '|' + stkKey(s);
-  const fresh = pool.filter((s) => STK_RECENT.indexOf(keyOf(s)) < 0);
-  const use = fresh.length ? fresh : pool;
-  const pick = use[Math.floor(Math.random() * use.length)];
+  // 先按角色均匀抽（避一下上一条用过的角色），再在该角色里避开最近发过的图
+  const groups = new Map();
+  pool.forEach((s) => {
+    const c = stkCharOf(s);
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(s);
+  });
+  let chars = [...groups.keys()];
+  if (chars.length > 1 && STK_LAST[cid]) chars = chars.filter((c) => c !== STK_LAST[cid]).concat([]);
+  if (!chars.length) chars = [...groups.keys()];
+  for (let i = chars.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = chars[i]; chars[i] = chars[j]; chars[j] = t; }
+  let pick = null;
+  for (const c of chars) {
+    const g = groups.get(c);
+    const fresh = g.filter((s) => STK_RECENT.indexOf(keyOf(s)) < 0);
+    if (!fresh.length) continue;
+    pick = fresh[Math.floor(Math.random() * fresh.length)];
+    break;
+  }
+  if (!pick) pick = pool[Math.floor(Math.random() * pool.length)];
+  STK_LAST[cid] = stkCharOf(pick);
   STK_RECENT.push(keyOf(pick));
   if (STK_RECENT.length > 24) STK_RECENT.shift();
   return pick;
@@ -1208,14 +1238,25 @@ function sendSticker(url) {
   save(); renderChat(); renderDrawer();
   stkBarEl.classList.remove('on');
 }
+let STK_FILTER = 'all';
+function renderStkBar() {
+  const all = stkAll();
+  const chars = [];
+  all.forEach((s) => { const c = stkCharOf(s); if (chars.indexOf(c) < 0) chars.push(c); });
+  const chips = ['all'].concat(chars).map((c) => '<button data-ch="' + esc(c) + '" class="' + (STK_FILTER === c ? 'on' : '') + '">' + (c === 'all' ? '全部' : esc(STK_CHARS[c] || '我的')) + '</button>').join('');
+  const list = all.filter((s) => STK_FILTER === 'all' || stkCharOf(s) === STK_FILTER);
+  stkBarEl.innerHTML = '<div class="stkchips">' + chips + '</div><div class="stkimgs">' +
+    list.map((s) => '<img src="' + esc(stkSrc(s)) + '" data-url="' + esc(stkSrc(s)) + '" title="' + esc((STK_CHARS[stkCharOf(s)] || '') + ' · ' + (s.tag || '')) + '">').join('') + '</div>';
+  stkBarEl.classList.add('on');
+}
 $('#btnStk').onclick = () => {
   if (stkBarEl.classList.contains('on')) { stkBarEl.classList.remove('on'); return; }
-  const all = stkAll();
-  if (!all.length) { openSheet('stk'); return; }
-  stkBarEl.innerHTML = all.map((s) => '<img src="' + esc(stkSrc(s)) + '" data-url="' + esc(stkSrc(s)) + '" title="' + esc(s.tag) + '">').join('');
-  stkBarEl.classList.add('on');
+  if (!stkAll().length) { openSheet('stk'); return; }
+  renderStkBar();
 };
 stkBarEl.onclick = (e) => {
+  const chip = e.target.closest('button[data-ch]');
+  if (chip) { STK_FILTER = chip.dataset.ch; renderStkBar(); return; }
   const img = e.target.closest('img[data-url]');
   if (img) sendSticker(img.dataset.url);
 };
@@ -1395,7 +1436,7 @@ function viewStickers() {
   const libTags = [];
   STK_LIB.forEach((s) => { if (libTags.indexOf(s.tag) < 0) libTags.push(s.tag); });
   return '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">内置表情库 · 鸣潮</b><label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stklib"' + (libOn ? ' checked' : '') + '><span></span></label></div>' +
-    '<p class="dis">免费共享来源：<a href="https://emoji.wuwa.games/" target="_blank" rel="noopener">呜哇小站 · 表情包仓鼠库</a>（菲比静态表情），共 ' + STK_LIB.length + ' 张，已按情绪打好标签：' + libTags.join(' / ') + '。</p>' +
+    '<p class="dis">免费共享来源：<a href="https://emoji.wuwa.games/" target="_blank" rel="noopener">呜哇小站 · 表情包仓鼠库</a>，' + Object.keys(STK_CHARS).length + ' 个角色（' + Object.keys(STK_CHARS).map((k) => STK_CHARS[k]).join(' / ') + '）共 ' + STK_LIB.length + ' 张，已按情绪打好标签：' + libTags.join(' / ') + '。</p>' +
     '<p class="dis">开着时，角色每条回复都会自动配一张和这句话情绪最接近的表情；也可以手动写【表情:关键词】指定。</p>' +
     '<div class="sgrid">' + STK_LIB.filter((s, i) => i % 6 === 0).slice(0, 40).map((s) => '<div class="sitem"><img src="' + esc(stkSrc(s)) + '" alt="" title="' + esc(s.tag) + '"></div>').join('') + '</div></div>' +
     '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">我的表情包</b><button class="mini acc" data-act="stpicker" style="margin-left:auto">+ 添加图片</button></div>' +
