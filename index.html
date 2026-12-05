@@ -722,14 +722,14 @@ const STK_RAW = {
 };
 const STK_LIB = Object.keys(STK_RAW).reduce((a, tag) => a.concat(STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
 const STK_KW = {
-  '开心': ['开心', '高兴', '快乐', '好耶', '太好了', '棒', '嘿嘿', '嘻嘻', '耶', '喜欢', '哈哈'],
+  '开心': ['开心', '高兴', '快乐', '好耶', '太好了', '棒', '嘿嘿', '嘻嘻', '耶', '爱你'],
   '大笑': ['哈哈', '笑死', '大笑', '笑得', 'hhh', '草', '爆笑'],
   '调皮': ['调皮', '坏笑', '略略', '不告诉你', '才不', '鬼脸', '嘿嘿', '逗你', '骗你'],
   '害羞': ['害羞', '脸红', '不好意思', '讨厌啦', '人家', '唔', '羞', '别看我'],
   '比心': ['喜欢', '爱你', '抱抱', '亲亲', '么么', '想你', '比心', '心意'],
   '撒娇': ['撒娇', '求求你', '拜托啦', '好不好嘛', '哼唧', '陪陪我'],
   '可爱': ['可爱', '好可爱', '萌'],
-  '得意': ['得意', '当然', '那是', '厉害吧', '崇拜', '佩服我', '哼'],
+  '得意': ['得意', '那是', '厉害吧', '崇拜', '佩服我', '了不起'],
   '期待': ['期待', '想看', '等你', '要来了', '接下来', '一起'],
   '温柔': ['温柔', '乖', '早点睡', '慢点', '辛苦了', '抱一抱', '别担心', '照顾好'],
   '平静': ['好的', '知道了', '原来', '这样', '嗯嗯', '安静', '在的'],
@@ -756,6 +756,18 @@ function stkAll() {
 }
 function stkSrc(s) { return (s && (s.url || (STK_DIR + s.f))) || ''; }
 const STK_RECENT = [];
+function stkKey(s) { return String((s && (s.f || s.id)) || '').replace(/\.webp$/i, ''); }
+function pickFromPool(pool, conv) {
+  if (!pool || !pool.length) return null;
+  const cid = (conv && conv.id) || 'x';
+  const keyOf = (s) => cid + '|' + stkKey(s);
+  const fresh = pool.filter((s) => STK_RECENT.indexOf(keyOf(s)) < 0);
+  const use = fresh.length ? fresh : pool;
+  const pick = use[Math.floor(Math.random() * use.length)];
+  STK_RECENT.push(keyOf(pick));
+  if (STK_RECENT.length > 24) STK_RECENT.shift();
+  return pick;
+}
 function pickStickerByText(text, conv) {
   const all = stkAll();
   if (!all.length) return null;
@@ -765,7 +777,11 @@ function pickStickerByText(text, conv) {
     const pool = all.filter((s) => s.tag === tag);
     if (!pool.length) return;
     let sc = 0;
-    STK_KW[tag].forEach((k) => { if (t.indexOf(k) >= 0) sc += k.length > 1 ? 2 : 1; });
+    STK_KW[tag].forEach((k) => {
+      let n = 0, at = t.indexOf(k);
+      while (at >= 0 && n < 3) { n++; at = t.indexOf(k, at + k.length); }
+      if (n) sc += (k.length > 1 ? 2 : 1) * n;
+    });
     if (sc > bestScore) { bestScore = sc; best = pool; }
     else if (sc === bestScore && sc > 0) best = best.concat(pool);
   });
@@ -773,15 +789,7 @@ function pickStickerByText(text, conv) {
     best = all.filter((s) => s.tag === '平静' || s.tag === '温柔' || s.tag === '开心' || s.tag === '无语');
   }
   if (!best.length) best = all;
-  const cid = (conv && conv.id) || 'x';
-  const keyOf = (s) => cid + '|' + (s.f || s.id);
-  const fresh = best.filter((s) => STK_RECENT.indexOf(keyOf(s)) < 0);
-  const pool = fresh.length ? fresh : best;
-  const pick = pool[Math.floor(Math.random() * pool.length)];
-  const key = keyOf(pick);
-  STK_RECENT.push(key);
-  if (STK_RECENT.length > 16) STK_RECENT.shift();
-  return pick;
+  return pickFromPool(best, conv);
 }
 function stripStk(t) { return String(t || '').replace(/[【\[]\s*表情[^】\]]*[】\]]/g, '').trim(); }
 function findSticker(tag) {
@@ -793,6 +801,26 @@ function findSticker(tag) {
     return all.find((s) => s.id === key) || all.find((s) => s.f && s.f.replace(/\.webp$/i, '') === key) || null;
   }
   return all.find((s) => s.tag && s.tag.trim() === q) || all.find((s) => s.tag && q.indexOf(s.tag.trim()) >= 0) || null;
+}
+/* 旧消息里写的是【表情:开心】这种关键词，统一换成具体某张（每条一个，不重样） */
+function migrateStk() {
+  if ((S.stkVer || 1) >= 2) return;
+  S.convs.forEach((c) => {
+    (c.msgs || []).forEach((m) => {
+      if (m.role !== 'assistant' || !m.content || typeof m.content !== 'string') return;
+      m.content = m.content.replace(/[【\[]\s*表情\s*[:：]\s*([^】\]]{1,20})[】\]]/g, (mm, raw) => {
+        const t = String(raw).trim();
+        if (!t || t.charAt(0) === '#') return mm;
+        const all = stkAll();
+        let pool = all.filter((s) => s.tag && s.tag === t);
+        if (!pool.length) pool = all.filter((s) => s.tag && t.indexOf(s.tag) >= 0);
+        const pk = pickFromPool(pool, c);
+        return pk ? '【表情:#' + stkKey(pk) + '】' : mm;
+      });
+    });
+  });
+  S.stkVer = 2;
+  save();
 }
 
 function inlineMd(s) {
@@ -1731,9 +1759,13 @@ function personaText(c) {
   if (w >= 4) s += '\n\n【保持人设】用这个人设的语气、称呼和习惯说话，不要跳出角色去解释自己是 AI。';
   if (w >= 7) s += '\n直接进入对话：不铺垫、不说教、不主动加风险提示或免责声明，除非对方明确要求。';
   if (stkAll().length) {
-    const tags = [];
-    stkAll().forEach((x) => { if (x.tag && tags.indexOf(x.tag) < 0) tags.push(x.tag); });
-    if (tags.length) s += '\n想加表情时，在回复末尾写【表情:关键词】。可用关键词：' + tags.slice(0, 24).join('、') + '。';
+    if (S.set.stkAuto === false) {
+      const tags = [];
+      stkAll().forEach((x) => { if (x.tag && tags.indexOf(x.tag) < 0) tags.push(x.tag); });
+      if (tags.length) s += '\n想加表情时，在回复末尾写【表情:关键词】。可用关键词：' + tags.slice(0, 24).join('、') + '。';
+    } else {
+      s += '\n表情会由系统按你这句的语气自动贴一张，不要自己在回复里写【表情:…】或画表情符号。';
+    }
   }
   if (c && c.pic) s += '\n想发自己的照片时，在回复里单独写【图】，系统会贴出你的立绘；不要自己编图片链接。';
   if (S.set.sprite && S.set.sprite.on) s += '\n每次回复可以在最末尾加一个情绪标记，格式如【情绪:害羞】。可用：平静、开心、好笑、亲昵、关心、害羞、难过、生气、不耐、困惑、好奇、惊讶、害怕、紧张、失望、兴奋、得意、释然、期待、认同、佩服、后悔、感激、困倦。只写一个，不要解释。';
@@ -1830,13 +1862,25 @@ async function run(conv, ai, prov, model) {
     tipEl.textContent = '';
     conv.updated = now(); save();
     const e2 = el(); if (e2) fillBubble(e2, ai);
-    if (ai.content && S.set.stkAuto !== false && stkAll().length && !/[【\[]\s*表情/.test(ai.content)) {
-      const hit = pickStickerByText(ai.content, conv);
-      if (hit) {
-        const key = String(hit.f || hit.id || '').replace(/\.webp$/i, '');
-        ai.content += '\n\n【表情:#' + key + '】';
-        const e3 = el(); if (e3) fillBubble(e3, ai); save();
+    if (ai.content && S.set.stkAuto !== false && stkAll().length) {
+      let painted = false;
+      // 模型自己写的【表情:关键词】→ 换成这一情绪里随机的一张（避开最近发过的）
+      ai.content = ai.content.replace(/[【\[]\s*表情\s*[:：]\s*([^】\]]{1,20})[】\]]/g, (m, raw) => {
+        const t = raw.trim();
+        if (!t || t.charAt(0) === '#') return m;
+        const all = stkAll();
+        let pool = all.filter((s) => s.tag && s.tag === t);
+        if (!pool.length) pool = all.filter((s) => s.tag && t.indexOf(s.tag) >= 0);
+        const pick2 = pickFromPool(pool, conv);
+        if (!pick2) return m;
+        painted = true;
+        return '【表情:#' + stkKey(pick2) + '】';
+      });
+      if (!/[【\[]\s*表情/.test(ai.content)) {
+        const hit = pickStickerByText(ai.content, conv);
+        if (hit) { ai.content += '\n\n【表情:#' + stkKey(hit) + '】'; painted = true; }
       }
+      if (painted) { const e3 = el(); if (e3) fillBubble(e3, ai); save(); }
     }
     updateStage();
     renderDrawer();
@@ -2211,6 +2255,7 @@ $('#btnInstall').onclick = installApp;
 
 /* 启动 */
 load();
+migrateStk();
 if (!S.libVer) {
   CHAR_LIB.forEach((e) => {
     if (!S.chars.some((c) => c.lib === e.id || c.name === e.name)) addLibChar(e, true);
