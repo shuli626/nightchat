@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<title>收图 · 手机版</title>
+<style>
+  :root{--bg:#0b0f17;--card:#141a24;--line:#243040;--txt:#e7ecf3;--muted:#8b95a7;--accent:#ff7a3c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:28px}
+  header{position:sticky;top:0;z-index:5;background:rgba(11,15,23,.94);backdrop-filter:blur(8px);padding:10px 12px;border-bottom:1px solid var(--line)}
+  .h1{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  h1{font-size:16px;margin:0;font-weight:600}
+  .sub{font-size:11px;color:var(--muted)}
+  .spacer{flex:1}
+  a.btn,button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:8px 12px;border-radius:10px;text-decoration:none;cursor:pointer}
+  .btn.acc,button.acc{background:var(--accent);border-color:var(--accent);color:#fff}
+  .row{display:flex;gap:8px}
+  .row.col{flex-direction:column}
+  input,select{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0f1520;color:var(--txt);outline:none}
+  input:focus{border-color:var(--accent)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{font-size:12px;padding:6px 10px;border:1px dashed #33405a;border-radius:999px;color:#b9c3d4}
+  .wrap{padding:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .cell{position:relative;aspect-ratio:1/1;background:#111722;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .cell img{width:100%;height:100%;object-fit:cover;display:block}
+  .cell .id{position:absolute;left:4px;bottom:2px;font-size:10px;color:#9aa6b8}
+  .status{font-size:12px;color:var(--muted);padding:8px 2px}
+  .err{color:#ff7a7a}
+  .note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <div class="h1">
+    <h1>收图</h1>
+    <span class="sub">手机直连 · 无需电脑</span>
+    <span class="spacer"></span>
+    <a class="btn" href="index.html">💬 聊天</a>
+  </div>
+  <div class="row col">
+    <input id="tags" placeholder="标签，支持中文：猫耳 / 初音未来 / 芙莉莲" autocomplete="off" enterkeyhint="search">
+    <div class="row">
+      <button class="acc" id="go" style="flex:1">搜索</button>
+      <button id="more" style="flex:0 0 auto;display:none">下一页</button>
+    </div>
+  </div>
+  <div class="chips">
+    <span class="chip" data-t="cat_ears">猫耳</span>
+    <span class="chip" data-t="hatsune_miku">初音未来</span>
+    <span class="chip" data-t="frieren">芙莉莲</span>
+    <span class="chip" data-t="chibi">Q版</span>
+    <span class="chip" data-t="thighhighs">过膝袜</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="status" id="status">输入标签后点搜索。图片长按即可保存到相册。</div>
+  <div class="grid" id="grid"></div>
+  <div class="note">
+    说明：手机版走公共抓取通道（r.jina.ai），一次约 40 张，翻页要多点几次；保存图片请<b>长按图片 → 保存图片</b>。
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DICT = {
+  '初音未来':'hatsune_miku','初音':'hatsune_miku','芙莉莲':'frieren','菲伦':'fern',
+  '芙宁娜':'furina','雷电将军':'raiden_shogun','胡桃':'hu_tao','甘雨':'ganyu','可莉':'klee',
+  '原神':'genshin_impact','明日方舟':'arknights','碧蓝档案':'blue_archive','蔚蓝档案':'blue_archive',
+  '猫耳':'cat_ears','狗耳':'dog_ears','兔耳':'rabbit_ears','狐耳':'fox_ears','兽耳':'animal_ears',
+  '双马尾':'twintails','呆毛':'ahoge','长发':'long_hair','短发':'short_hair',
+  '银发':'silver_hair','金发':'blonde_hair','黑发':'black_hair','白发':'white_hair',
+  '白丝':'white_thighhighs','黑丝':'black_thighhighs','过膝袜':'thighhighs',
+  '女仆':'maid','水手服':'serafuku','校服':'school_uniform','泳装':'swimsuit','比基尼':'bikini',
+  '巨乳':'large_breasts','贫乳':'flat_chest','裸体':'completely_nude','内衣':'underwear',
+  '精灵':'elf','恶魔':'demon','天使':'angel','吸血鬼':'vampire','眼罩':'eyepatch','眼镜':'glasses',
+  'q版':'chibi','贴纸':'sticker','表情':'expression','单人':'solo'
+};
+function toTags(s){
+  return s.trim().split(/[\s,，、]+/).filter(Boolean).map(w=>{
+    const k = w.toLowerCase();
+    if (DICT[w]) return DICT[w];
+    if (DICT[k]) return DICT[k];
+    return /[\u4e00-\u9fa5]/.test(w) ? '' : w.toLowerCase();
+  }).filter(Boolean).join(' ');
+}
+const JINA = 'https://r.jina.ai/';
+let page = 0, query = '';
+
+function buildFull(thumb){
+  const m = thumb.match(/thumbnails\/([0-9a-f]{2})\/([0-9a-f]{2})\/thumbnail_([0-9a-f]{32})\./i);
+  if (!m) return null;
+  const [, a, b, md5] = m;
+  return { base: `https://img4.gelbooru.com/images/${a}/${b}/${md5}`, id: md5.slice(0,6) };
+}
+
+function addCell(src, exts, i){
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  const img = document.createElement('img');
+  img.loading = 'lazy';
+  img.alt = '';
+  let k = 0;
+  img.onerror = () => { k++; if (k < exts.length) img.src = src + '.' + exts[k]; else cell.remove(); };
+  img.src = src + '.' + exts[0];
+  const full = document.createElement('a');
+  full.href = img.src;
+  full.target = '_blank';
+  full.rel = 'noopener';
+  full.appendChild(img);
+  img.addEventListener('load', () => { full.href = img.src; });
+  cell.appendChild(full);
+  $('grid').appendChild(cell);
+}
+
+async function search(){
+  const raw = $('tags').value.trim();
+  if (!raw) { alert('先输入标签'); return; }
+  const q = toTags(raw) || raw;
+  if (q !== raw) $('tags').value = q;
+  query = q; page = 0;
+  $('grid').innerHTML = '';
+  await loadPage();
+}
+
+async function loadPage(){
+  const url = `https://gelbooru.com/index.php?page=post&s=list&tags=${encodeURIComponent(query).replace(/%20/g,'+')}&pid=${page*42}`;
+  $('status').className = 'status';
+  $('status').textContent = '抓取中…（约 3~8 秒）';
+  $('go').disabled = true;
+  try {
+    const r = await fetch(JINA + url, { headers: { 'Accept': 'text/plain' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const txt = await r.text();
+    const re = /\[!\[[^\]]*\]\((https:\/\/[^)\s]+)\)\]\((https:\/\/gelbooru\.com[^)\s]*)\)/g;
+    const seen = new Set(); let n = 0;
+    for (const m of txt.matchAll(re)) {
+      const info = buildFull(m[1]);
+      if (!info || seen.has(info.base)) continue;
+      seen.add(info.base);
+      addCell(info.base, ['jpg','png','gif','webp'], n++);
+    }
+    if (!n) {
+      $('status').textContent = '没抓到结果。可能这页没有图，或通道限流了。';
+    } else {
+      $('status').textContent = `本页 ${n} 张 · 长按图片保存 · 想要更多点「下一页」`;
+      $('more').style.display = 'inline-block';
+      page++;
+    }
+  } catch (e) {
+    $('status').className = 'status err';
+    $('status').textContent = '抓取失败：' + e.message + '（通道可能限流，隔一会儿再试）';
+  } finally {
+    $('go').disabled = false;
+  }
+}
+
+$('go').onclick = search;
+$('tags').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+$('more').onclick = loadPage;
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => { $('tags').value = c.dataset.t; search(); });
+</script>
+</body>
+</html>

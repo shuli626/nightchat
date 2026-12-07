@@ -2345,11 +2345,11 @@ window.visualViewport && window.visualViewport.addEventListener('resize', () => 
   if (document.getElementById('modeSwitch')) return;
   var onLan = (location.protocol === 'http:' && location.port === '8766');
   var host = localStorage.getItem('gdl_lan_host') || (location.hostname + ':8766');
-  var target = onLan ? '../' : 'http://' + host + '/';
+  var target = onLan ? '../' : 'sticker.html';
   var a = document.createElement('a');
   a.id = 'modeSwitch';
   a.href = target;
-  a.textContent = '🖼 收图';
+  a.textContent = onLan ? '🖼 收图' : '📷 收图';
   a.style.cssText = 'position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9998;padding:8px 13px;border-radius:999px;background:rgba(255,122,60,.92);color:#fff;font-size:13px;line-height:1;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.35);font-family:inherit';
   a.oncontextmenu = function(e){
     e.preventDefault();
