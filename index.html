@@ -2340,21 +2340,21 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 window.visualViewport && window.visualViewport.addEventListener('resize', () => scrollBottom());
 </script>
 <script>
-/* 表情包下载器（局域网服务）入口 */
+/* 聊天 / 收图 二选一开关 */
 (function(){
-  if (document.getElementById('gdlFab')) return;
-  var KEY = 'gdl_lan_host';
-  var host = localStorage.getItem(KEY) || '192.168.5.42:8766';
+  if (document.getElementById('modeSwitch')) return;
+  var onLan = (location.protocol === 'http:' && location.port === '8766');
+  var host = localStorage.getItem('gdl_lan_host') || (location.hostname + ':8766');
+  var target = onLan ? '../' : 'http://' + host + '/';
   var a = document.createElement('a');
-  a.id = 'gdlFab';
-  a.href = 'http://' + host + '/';
-  a.target = '_blank'; a.rel = 'noopener';
+  a.id = 'modeSwitch';
+  a.href = target;
   a.textContent = '🖼 收图';
   a.style.cssText = 'position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9998;padding:8px 13px;border-radius:999px;background:rgba(255,122,60,.92);color:#fff;font-size:13px;line-height:1;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.35);font-family:inherit';
   a.oncontextmenu = function(e){
     e.preventDefault();
     var v = prompt('收图服务地址（电脑IP:端口）', host);
-    if (v) { v = v.replace(/^https?:\/\//,'').replace(/\/$/,''); localStorage.setItem(KEY, v); a.href = 'http://' + v + '/'; }
+    if (v) { v = v.replace(/^https?:\/\//,'').replace(/\/$/,''); localStorage.setItem('gdl_lan_host', v); a.href = 'http://' + v + '/'; }
   };
   document.body.appendChild(a);
 })();
