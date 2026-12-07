@@ -60,7 +60,9 @@
   <div class="status" id="status">输入标签后点搜索。图片长按即可保存到相册。</div>
   <div class="grid" id="grid"></div>
   <div class="note">
-    说明：手机版走公共抓取通道（r.jina.ai），一次约 40 张，翻页要多点几次；保存图片请<b>长按图片 → 保存图片</b>。
+    通道：jina → allorigins → codetabs → corsproxy，自动切换。<br>
+    全部失败说明这台手机的网络连不上这些境外服务（境内直连常被墙）→ 换 WiFi / 挂代理，或回家用局域网版（电脑开着时能力最全）。<br>
+    保存：<b>长按图片 → 保存图片</b>。
   </div>
 </div>
 
@@ -126,33 +128,63 @@ async function search(){
   await loadPage();
 }
 
+const CHANNELS = [
+  { name: 'jina', wrap: u => 'https://r.jina.ai/' + u },
+  { name: 'allorigins', wrap: u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
+  { name: 'codetabs', wrap: u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u) },
+  { name: 'corsproxy', wrap: u => 'https://corsproxy.io/?' + encodeURIComponent(u) }
+];
+
+async function fetchWithTimeout(url, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    const txt = await r.text();
+    return { ok: r.ok, status: r.status, txt };
+  } finally { clearTimeout(t); }
+}
+
+async function grabList(targetUrl) {
+  const tried = [];
+  for (const ch of CHANNELS) {
+    try {
+      const r = await fetchWithTimeout(ch.wrap(targetUrl), 15000);
+      if (r.ok && r.txt && r.txt.length > 500) return { txt: r.txt, via: ch.name };
+      tried.push(ch.name + ':' + r.status);
+    } catch (e) {
+      tried.push(ch.name + ':' + (e.name === 'AbortError' ? '超时' : '连不上'));
+    }
+  }
+  throw new Error('通道全部失败（' + tried.join(' / ') + '）');
+}
+
 async function loadPage(){
-  const url = `https://gelbooru.com/index.php?page=post&s=list&tags=${encodeURIComponent(query).replace(/%20/g,'+')}&pid=${page*42}`;
+  const url = 'https://gelbooru.com/index.php?page=post&s=list&tags=' + encodeURIComponent(query).replace(/%20/g,'+') + '&pid=' + (page*42);
   $('status').className = 'status';
-  $('status').textContent = '抓取中…（约 3~8 秒）';
+  $('status').textContent = '抓取中…';
   $('go').disabled = true;
   try {
-    const r = await fetch(JINA + url, { headers: { 'Accept': 'text/plain' } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const txt = await r.text();
+    const { txt, via } = await grabList(url);
     const re = /\[!\[[^\]]*\]\((https:\/\/[^)\s]+)\)\]\((https:\/\/gelbooru\.com[^)\s]*)\)/g;
     const seen = new Set(); let n = 0;
     for (const m of txt.matchAll(re)) {
       const info = buildFull(m[1]);
       if (!info || seen.has(info.base)) continue;
       seen.add(info.base);
-      addCell(info.base, ['jpg','png','gif','webp'], n++);
+      addCell(info.base, ['jpg','png','gif','webp']);
+      n++;
     }
     if (!n) {
-      $('status').textContent = '没抓到结果。可能这页没有图，或通道限流了。';
+      $('status').textContent = '本页没解析到图（可能已到末页），换个标签或回第一页。';
     } else {
-      $('status').textContent = `本页 ${n} 张 · 长按图片保存 · 想要更多点「下一页」`;
+      $('status').textContent = '本页 ' + n + ' 张 · 通道 ' + via + ' · 长按保存';
       $('more').style.display = 'inline-block';
       page++;
     }
   } catch (e) {
     $('status').className = 'status err';
-    $('status').textContent = '抓取失败：' + e.message + '（通道可能限流，隔一会儿再试）';
+    $('status').textContent = '抓取失败：' + e.message;
   } finally {
     $('go').disabled = false;
   }
