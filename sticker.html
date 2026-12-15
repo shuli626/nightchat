@@ -15,28 +15,41 @@
   .sub{font-size:11px;color:var(--muted)}
   .spacer{flex:1}
   a.btn,button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:8px 12px;border-radius:10px;text-decoration:none;cursor:pointer}
+  button:disabled{opacity:.5}
   .btn.acc,button.acc{background:var(--accent);border-color:var(--accent);color:#fff}
   .row{display:flex;gap:8px}
   .row.col{flex-direction:column}
   input,select{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0f1520;color:var(--txt);outline:none}
-  input:focus{border-color:var(--accent)}
+  input:focus,select:focus{border-color:var(--accent)}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-  .chip{font-size:12px;padding:6px 10px;border:1px dashed #33405a;border-radius:999px;color:#b9c3d4}
+  .chip{font-size:12px;padding:6px 10px;border:1px dashed #33405a;border-radius:999px;color:#b9c3d4;cursor:pointer}
+  .chip:active{background:#1b2433}
   .wrap{padding:12px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
-  .cell{position:relative;aspect-ratio:1/1;background:#111722;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .cell{position:relative;aspect-ratio:1/1;background:#111722;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:pointer}
   .cell img{width:100%;height:100%;object-fit:cover;display:block}
-  .cell .id{position:absolute;left:4px;bottom:2px;font-size:10px;color:#9aa6b8}
-  .status{font-size:12px;color:var(--muted);padding:8px 2px}
+  .cell .id{position:absolute;left:4px;bottom:2px;font-size:10px;color:#9aa6b8;text-shadow:0 1px 2px #000}
+  .cell.failed .id{color:#ff9b9b}
+  .status{font-size:12px;color:var(--muted);padding:8px 2px;word-break:break-all}
   .err{color:#ff7a7a}
-  .note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
+  .panel{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px;margin-top:10px}
+  .panel label{display:block;font-size:12px;color:var(--muted);margin:6px 0 4px}
+  .viewer{position:fixed;inset:0;z-index:50;background:rgba(5,8,12,.97);display:flex;flex-direction:column}
+  .viewer[hidden]{display:none}
+  .vtop,.vbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-color:var(--line)}
+  .vtop{border-bottom:1px solid var(--line);font-size:13px}
+  .vbar{border-top:1px solid var(--line);padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  .vbody{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:8px}
+  .vbody img{max-width:100%;max-height:100%;display:block}
+  .muted{font-size:11px;color:var(--muted)}
 </style>
 </head>
 <body>
 <header>
   <div class="h1">
     <h1>收图</h1>
-    <span class="sub">手机直连 · 无需电脑</span>
+    <span class="sub">手机独立 · 不用开电脑</span>
     <span class="spacer"></span>
     <a class="btn" href="index.html">💬 聊天</a>
   </div>
@@ -47,153 +60,625 @@
       <button id="more" style="flex:0 0 auto;display:none">下一页</button>
     </div>
   </div>
+  <div class="row" style="margin-top:8px">
+    <select id="rating" style="flex:1">
+      <option value="explicit">显式（默认）</option>
+      <option value="all">不限分级</option>
+      <option value="sensitive">排除露骨</option>
+      <option value="general">仅安全</option>
+    </select>
+    <button id="cfgBtn" style="flex:0 0 auto">设置</button>
+  </div>
   <div class="chips">
     <span class="chip" data-t="cat_ears">猫耳</span>
     <span class="chip" data-t="hatsune_miku">初音未来</span>
     <span class="chip" data-t="frieren">芙莉莲</span>
     <span class="chip" data-t="chibi">Q版</span>
     <span class="chip" data-t="thighhighs">过膝袜</span>
+    <span class="chip" data-t="maid">女仆</span>
+    <span class="chip" data-t="swimsuit">泳装</span>
   </div>
 </header>
 
 <div class="wrap">
-  <div class="status" id="status">输入标签后点搜索。图片长按即可保存到相册。</div>
+  <div id="cfgPanel" class="panel" hidden>
+    <label>自定义转发前缀（可选，自己搭的 CORS 代理，优先使用）</label>
+    <input id="customProxy" placeholder="例如 https://你的代理/?url=" autocomplete="off" spellcheck="false">
+    <div class="note">前缀后面会自动接上被编码的目标网址；也可以写成含 {{url}} 的模板。留空则用内置公共通道。</div>
+    <div class="row" style="margin-top:8px">
+      <button class="acc" id="cfgSave" style="flex:1">保存</button>
+      <button id="cfgClose">关闭</button>
+    </div>
+  </div>
+  <div class="status" id="status">输入标签后点搜索；点图片看原图，长按图片可保存到相册。</div>
   <div class="grid" id="grid"></div>
-  <div class="note">
-    通道：jina → allorigins → codetabs → corsproxy，自动切换。<br>
-    全部失败说明这台手机的网络连不上这些境外服务（境内直连常被墙）→ 换 WiFi / 挂代理，或回家用局域网版（电脑开着时能力最全）。<br>
-    保存：<b>长按图片 → 保存图片</b>。
+  <div class="note" id="note">
+    通道：自定义 → 直连 → allorigins → codetabs → corsproxy → jina，自动挑最先成功的。<br>
+    图片走直连和公共转发兜底；全部失败通常说明手机网络连不上这些境外服务（换网络 / 挂代理 / 在设置里填自己的转发前缀），或点开原图换通道重试。<br>
+    标签支持中文词典（tags-dict.json），例：芙莉莲 猫耳 白丝 → frieren cat_ears white_thighhighs。
+  </div>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="vtop"><span id="vtitle">原图</span><span class="spacer"></span><button id="vclose">✕ 关闭</button></div>
+  <div class="vbody"><img id="vimg" alt="" style="display:none"></div>
+  <div class="vbar">
+    <button class="acc" id="vsave">保存原图</button>
+    <button id="vopen">新标签打开</button>
+    <span id="vstatus" class="muted" style="flex:1;text-align:right"></span>
   </div>
 </div>
 
 <script>
-const $ = id => document.getElementById(id);
-const DICT = {
-  '初音未来':'hatsune_miku','初音':'hatsune_miku','芙莉莲':'frieren','菲伦':'fern',
-  '芙宁娜':'furina','雷电将军':'raiden_shogun','胡桃':'hu_tao','甘雨':'ganyu','可莉':'klee',
-  '原神':'genshin_impact','明日方舟':'arknights','碧蓝档案':'blue_archive','蔚蓝档案':'blue_archive',
-  '猫耳':'cat_ears','狗耳':'dog_ears','兔耳':'rabbit_ears','狐耳':'fox_ears','兽耳':'animal_ears',
-  '双马尾':'twintails','呆毛':'ahoge','长发':'long_hair','短发':'short_hair',
-  '银发':'silver_hair','金发':'blonde_hair','黑发':'black_hair','白发':'white_hair',
-  '白丝':'white_thighhighs','黑丝':'black_thighhighs','过膝袜':'thighhighs',
-  '女仆':'maid','水手服':'serafuku','校服':'school_uniform','泳装':'swimsuit','比基尼':'bikini',
-  '巨乳':'large_breasts','贫乳':'flat_chest','裸体':'completely_nude','内衣':'underwear',
-  '精灵':'elf','恶魔':'demon','天使':'angel','吸血鬼':'vampire','眼罩':'eyepatch','眼镜':'glasses',
-  'q版':'chibi','贴纸':'sticker','表情':'expression','单人':'solo'
-};
-function toTags(s){
-  return s.trim().split(/[\s,，、]+/).filter(Boolean).map(w=>{
-    const k = w.toLowerCase();
-    if (DICT[w]) return DICT[w];
-    if (DICT[k]) return DICT[k];
-    return /[\u4e00-\u9fa5]/.test(w) ? '' : w.toLowerCase();
-  }).filter(Boolean).join(' ');
-}
-const JINA = 'https://r.jina.ai/';
-let page = 0, query = '';
+(function () {
+  'use strict';
+  const $ = function (id) { return document.getElementById(id); };
+  const LS_CFG = 'gdl_phone_cfg_v2';
+  const FULL_EXTS = ['jpg', 'png', 'gif', 'webp', 'jpeg'];
+  const RATING_MAP = { explicit: 'rating:explicit', all: '', general: 'rating:general', sensitive: '-rating:explicit' };
+  const DICT_ORDER = ['其他游戏角色', '动漫角色', '作品', '属性与风格', '原神角色', '星穹铁道角色', '明日方舟角色', '蔚蓝档案', '绝区零', '鸣潮'];
+  const DICT_BASE = {
+    '初音未来': 'hatsune_miku', '初音': 'hatsune_miku', '芙莉莲': 'frieren', '菲伦': 'fern',
+    '芙宁娜': 'furina', '雷电将军': 'raiden_shogun', '胡桃': 'hu_tao', '甘雨': 'ganyu', '可莉': 'klee',
+    '原神': 'genshin_impact', '明日方舟': 'arknights', '碧蓝档案': 'blue_archive', '蔚蓝档案': 'blue_archive',
+    '猫耳': 'cat_ears', '狗耳': 'dog_ears', '兔耳': 'rabbit_ears', '狐耳': 'fox_ears', '兽耳': 'animal_ears',
+    '双马尾': 'twintails', '呆毛': 'ahoge', '长发': 'long_hair', '短发': 'short_hair',
+    '银发': 'silver_hair', '金发': 'blonde_hair', '黑发': 'black_hair', '白发': 'white_hair',
+    '白丝': 'white_thighhighs', '黑丝': 'black_thighhighs', '过膝袜': 'thighhighs',
+    '女仆': 'maid', '水手服': 'serafuku', '校服': 'school_uniform', '泳装': 'swimsuit', '比基尼': 'bikini',
+    '巨乳': 'large_breasts', '贫乳': 'flat_chest', '裸体': 'completely_nude', '内衣': 'underwear',
+    '精灵': 'elf', '恶魔': 'demon', '天使': 'angel', '吸血鬼': 'vampire', '眼罩': 'eyepatch', '眼镜': 'glasses',
+    'q版': 'chibi', '贴纸': 'sticker', '表情': 'expression', '单人': 'solo'
+  };
+  let DICT = Object.assign({}, DICT_BASE);
+  let cfg = { rating: 'explicit', customProxy: '', tags: '', timeout: 15000 };
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}') || {}); } catch (e) {}
+  function saveCfg() { try { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); } catch (e) {} }
 
-function buildFull(thumb){
-  const m = thumb.match(/thumbnails\/([0-9a-f]{2})\/([0-9a-f]{2})\/thumbnail_([0-9a-f]{32})\./i);
-  if (!m) return null;
-  const [, a, b, md5] = m;
-  return { base: `https://img4.gelbooru.com/images/${a}/${b}/${md5}`, id: md5.slice(0,6) };
-}
-
-function addCell(src, exts, i){
-  const cell = document.createElement('div');
-  cell.className = 'cell';
-  const img = document.createElement('img');
-  img.loading = 'lazy';
-  img.alt = '';
-  let k = 0;
-  img.onerror = () => { k++; if (k < exts.length) img.src = src + '.' + exts[k]; else cell.remove(); };
-  img.src = src + '.' + exts[0];
-  const full = document.createElement('a');
-  full.href = img.src;
-  full.target = '_blank';
-  full.rel = 'noopener';
-  full.appendChild(img);
-  img.addEventListener('load', () => { full.href = img.src; });
-  cell.appendChild(full);
-  $('grid').appendChild(cell);
-}
-
-async function search(){
-  const raw = $('tags').value.trim();
-  if (!raw) { alert('先输入标签'); return; }
-  const q = toTags(raw) || raw;
-  if (q !== raw) $('tags').value = q;
-  query = q; page = 0;
-  $('grid').innerHTML = '';
-  await loadPage();
-}
-
-const CHANNELS = [
-  { name: 'jina', wrap: u => 'https://r.jina.ai/' + u },
-  { name: 'allorigins', wrap: u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
-  { name: 'codetabs', wrap: u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u) },
-  { name: 'corsproxy', wrap: u => 'https://corsproxy.io/?' + encodeURIComponent(u) }
-];
-
-async function fetchWithTimeout(url, ms) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    const r = await fetch(url, { signal: ctl.signal });
-    const txt = await r.text();
-    return { ok: r.ok, status: r.status, txt };
-  } finally { clearTimeout(t); }
-}
-
-async function grabList(targetUrl) {
-  const tried = [];
-  for (const ch of CHANNELS) {
+  function mergeDict(groups) {
+    if (!groups || typeof groups !== 'object') return;
+    const keys = Object.keys(groups);
+    const ordered = DICT_ORDER.filter(function (k) { return keys.indexOf(k) >= 0; })
+      .concat(keys.filter(function (k) { return DICT_ORDER.indexOf(k) < 0; }));
+    ordered.forEach(function (g) {
+      const obj = groups[g];
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+      Object.keys(obj).forEach(function (zh) {
+        const en = obj[zh];
+        if (typeof en !== 'string' || !en) return;
+        DICT[zh] = en;
+        const low = zh.toLowerCase();
+        if (low !== zh) DICT[low] = en;
+      });
+    });
+  }
+  let dictReady = (async function () {
     try {
-      const r = await fetchWithTimeout(ch.wrap(targetUrl), 15000);
-      if (r.ok && r.txt && r.txt.length > 500) return { txt: r.txt, via: ch.name };
-      tried.push(ch.name + ':' + r.status);
+      const r = await fetch('tags-dict.json?v=1', { cache: 'force-cache' });
+      if (r.ok) mergeDict(await r.json());
+    } catch (e) {}
+  })();
+
+  function translateToTags(raw) {
+    const tokens = String(raw || '').replace(/[，、；;\/+]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const out = [];
+    const unknown = [];
+    tokens.forEach(function (tok) {
+      if (/[\u4e00-\u9fff]/.test(tok)) {
+        let i = 0, any = false;
+        while (i < tok.length) {
+          let hit = null;
+          for (let len = Math.min(8, tok.length - i); len >= 1; len--) {
+            const sub = tok.substr(i, len);
+            if (DICT[sub]) { hit = { len: len, en: DICT[sub] }; break; }
+          }
+          if (hit) { out.push(hit.en); i += hit.len; any = true; continue; }
+          const rest = tok.substr(i).replace(/[的酱儿啦呢吧哦~～]+$/g, '');
+          if (rest && rest.length < tok.length - i && DICT[rest]) { out.push(DICT[rest]); any = true; i = tok.length; continue; }
+          i++;
+        }
+        if (!any) unknown.push(tok);
+      } else {
+        const low = tok.toLowerCase();
+        out.push(DICT[low] || low);
+      }
+    });
+    const seen = new Set();
+    const tags = [];
+    out.forEach(function (v) {
+      String(v).split(/\s+/).forEach(function (piece) {
+        const t = piece.trim();
+        if (!t || seen.has(t)) return;
+        seen.add(t);
+        tags.push(t);
+      });
+    });
+    return { tags: tags, unknown: unknown };
+  }
+
+  function customWrap(u) {
+    const p = (cfg.customProxy || '').trim();
+    if (!p) return null;
+    if (p.indexOf('{{url}}') >= 0) return p.replace(/\{\{url\}\}/g, encodeURIComponent(u));
+    return p + encodeURIComponent(u);
+  }
+  function detectVia(u) {
+    if (!u) return '';
+    if (u.indexOf('api.allorigins.win') >= 0) return 'allorigins';
+    if (u.indexOf('api.codetabs.com') >= 0) return 'codetabs';
+    const cp = (cfg.customProxy || '').trim();
+    if (cp && u.indexOf(cp.split('{{url}}')[0]) === 0) return 'custom';
+    if (u.indexOf('img4.gelbooru.com') >= 0) return 'direct4';
+    if (u.indexOf('img3.gelbooru.com') >= 0) return 'direct3';
+    return '';
+  }
+
+  function encodeTagQuery(q) {
+    return encodeURIComponent(q).replace(/%20/g, '+');
+  }
+  function tagQuery(tags) {
+    const rt = RATING_MAP[cfg.rating] || '';
+    const all = tags.slice();
+    if (rt) all.push(rt);
+    return all.join(' ');
+  }
+
+  async function fetchText(url, ms) {
+    const ctl = new AbortController();
+    const t = setTimeout(function () { ctl.abort(); }, ms);
+    try {
+      const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+      const txt = await r.text();
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return txt;
+    } finally { clearTimeout(t); }
+  }
+
+  function extFromUrl(u) {
+    if (!u) return '';
+    let s = String(u);
+    try { s = decodeURIComponent(s); } catch (e) {}
+    const m = s.match(/\.(jpe?g|png|gif|webp)(?:[?&#]|$)/i);
+    if (!m) return '';
+    const e = m[1].toLowerCase();
+    return e === 'jpeg' ? 'jpg' : e;
+  }
+
+  function makePost(md5, a, b, opts) {
+    opts = opts || {};
+    return {
+      md5: md5,
+      a: a || md5.slice(0, 2),
+      b: b || md5.slice(2, 4),
+      thumb: 'https://img4.gelbooru.com/thumbnails/' + (a || md5.slice(0, 2)) + '/' + (b || md5.slice(2, 4)) + '/thumbnail_' + md5 + '.jpg',
+      fullUrls: (opts.fullUrls || []).filter(Boolean),
+      ext: opts.ext || '',
+      id: opts.id || '',
+      tags: opts.tags || '',
+      via: ''
+    };
+  }
+
+  function parsePosts(txt) {
+    const s = String(txt || '').trim();
+    if (!s) return [];
+    if (s.charAt(0) === '{' || s.charAt(0) === '[') {
+      try {
+        const j = JSON.parse(s);
+        let arr = null;
+        if (Array.isArray(j)) arr = j;
+        else if (j && Array.isArray(j.post)) arr = j.post;
+        else if (j && j.post) arr = [j.post];
+        if (arr && arr.length) {
+          const out = [];
+          arr.forEach(function (p) {
+            if (!p || typeof p !== 'object') return;
+            const file = p.file_url || p.sample_url || p.preview_url || '';
+            let md5 = String(p.md5 || '').toLowerCase();
+            if (!/^[0-9a-f]{32}$/.test(md5) && file) {
+              const fm = String(file).match(/\/images\/([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f]{32})\.([a-z0-9]+)/i);
+              if (fm) md5 = fm[3].toLowerCase();
+            }
+            if (!/^[0-9a-f]{32}$/.test(md5)) return;
+            const ext = String(p.file_ext || '').toLowerCase() || extFromUrl(file);
+            out.push(makePost(md5, md5.slice(0, 2), md5.slice(2, 4), {
+              fullUrls: [file, p.sample_url].filter(Boolean),
+              ext: ext,
+              id: p.id || '',
+              tags: p.tags || ''
+            }));
+          });
+          if (out.length) return out;
+        }
+      } catch (e) {}
+    }
+    const map = new Map();
+    const add = function (md5, a, b, opts) {
+      md5 = md5.toLowerCase();
+      if (!/^[0-9a-f]{32}$/.test(md5)) return;
+      if (!map.has(md5)) map.set(md5, makePost(md5, a, b, opts));
+    };
+    const reAll = /(?:https?:)?\/\/[^\s"'<>()]+/gi;
+    let m;
+    while ((m = reAll.exec(s))) {
+      const u = m[0].replace(/&amp;/g, '&');
+      const tm = u.match(/\/thumbnails\/([0-9a-f]{2})\/([0-9a-f]{2})\/thumbnail_([0-9a-f]{32})\.(?:[a-z0-9]+)/i);
+      if (tm) { add(tm[3], tm[1], tm[2], null); continue; }
+      const fm = u.match(/\/images\/([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f]{32})\.([a-z0-9]+)/i);
+      if (fm) add(fm[3], fm[1], fm[2], { fullUrls: [u], ext: fm[4] });
+    }
+    return Array.from(map.values());
+  }
+
+  function channels() {
+    const list = [
+      { name: '直连', wrap: function (u) { return u; } },
+      { name: 'allorigins', wrap: function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); } },
+      { name: 'allorigins-json', wrap: function (u) { return 'https://api.allorigins.win/get?url=' + encodeURIComponent(u); }, unwrap: function (t) {
+        try { const j = JSON.parse(t); return j && typeof j.contents === 'string' ? j.contents : t; } catch (e) { return t; }
+      } },
+      { name: 'codetabs', wrap: function (u) { return 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u); } },
+      { name: 'corsproxy', wrap: function (u) { return 'https://corsproxy.io/?url=' + encodeURIComponent(u); } },
+      { name: 'jina', wrap: function (u) { return 'https://r.jina.ai/' + u; } }
+    ];
+    if (cfg.customProxy && cfg.customProxy.trim()) list.unshift({ name: '自定义', wrap: customWrap });
+    return list;
+  }
+
+  async function grabPosts(targetUrl) {
+    const chs = channels();
+    const timeout = Number(cfg.timeout) || 15000;
+    const run = function (ch) {
+      return (async function () {
+        const txt = await fetchText(ch.wrap(targetUrl), timeout);
+        const body = ch.unwrap ? ch.unwrap(txt) : txt;
+        if (!body || body.length < 120) throw new Error('内容过短');
+        const posts = parsePosts(body);
+        if (!posts.length) {
+          if (/cloudflare|cf-chl|Just a moment|Attention Required/i.test(body)) throw new Error('被 Cloudflare 拦');
+          throw new Error('没解析到图');
+        }
+        return { posts: posts, via: ch.name };
+      })().catch(function (e) {
+        throw new Error(ch.name + ':' + (e && e.name === 'AbortError' ? '超时' : (e && e.message ? e.message : '失败')));
+      });
+    };
+    try {
+      return await Promise.any(chs.map(run));
+    } catch (ag) {
+      const errs = (ag && ag.errors ? ag.errors : []).map(function (e) { return e.message; });
+      throw new Error('所有通道都失败 / ' + errs.join(' / '));
+    }
+  }
+
+  function thumbCandidates(post) {
+    const t = '/thumbnails/' + post.a + '/' + post.b + '/thumbnail_' + post.md5 + '.jpg';
+    const u4 = 'https://img4.gelbooru.com' + t;
+    const u3 = 'https://img3.gelbooru.com' + t;
+    const out = [];
+    const add = function (u) { if (u && out.indexOf(u) < 0) out.push(u); };
+    if (cfg.customProxy && cfg.customProxy.trim()) add(customWrap(u4));
+    add(u4); add(u3);
+    add('https://api.allorigins.win/raw?url=' + encodeURIComponent(u4));
+    add('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u4));
+    return out;
+  }
+
+  function loadInto(img, urls, perMs) {
+    return new Promise(function (resolve) {
+      let i = 0;
+      function tryOne() {
+        if (i >= urls.length) { resolve(null); return; }
+        const url = urls[i++];
+        let settled = false;
+        function cleanup() { clearTimeout(timer); img.onload = null; img.onerror = null; }
+        const timer = setTimeout(function () {
+          if (settled) return; settled = true; cleanup(); tryOne();
+        }, perMs);
+        img.onload = function () {
+          if (settled) return; settled = true; cleanup(); resolve(url);
+        };
+        img.onerror = function () {
+          if (settled) return; settled = true; cleanup(); tryOne();
+        };
+        img.src = url;
+      }
+      tryOne();
+    });
+  }
+
+  function addCell(post) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.title = '点击看原图';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.loading = 'lazy';
+    cell.appendChild(img);
+    const mark = document.createElement('span');
+    mark.className = 'id';
+    mark.textContent = post.id ? '#' + post.id : post.md5.slice(0, 6);
+    cell.appendChild(mark);
+    cell.addEventListener('click', function () { openViewer(post, img); });
+    $('grid').appendChild(cell);
+    loadInto(img, thumbCandidates(post), 7000).then(function (url) {
+      if (url) { post.via = detectVia(url); }
+      else {
+        cell.classList.add('failed');
+        img.remove();
+        mark.textContent = '加载失败';
+      }
+    });
+  }
+
+  function fullGroups(post) {
+    const exts = [];
+    if (post.ext) exts.push(post.ext === 'jpeg' ? 'jpg' : post.ext);
+    FULL_EXTS.forEach(function (e) { if (exts.indexOf(e) < 0) exts.push(e); });
+    const base4 = post.a && post.b && post.md5 ? 'https://img4.gelbooru.com/images/' + post.a + '/' + post.b + '/' + post.md5 : '';
+    const base3 = post.a && post.b && post.md5 ? 'https://img3.gelbooru.com/images/' + post.a + '/' + post.b + '/' + post.md5 : '';
+    const direct4 = [];
+    (post.fullUrls || []).forEach(function (u) { if (u && direct4.indexOf(u) < 0) direct4.push(u); });
+    if (base4) exts.forEach(function (e) { const u = base4 + '.' + e; if (direct4.indexOf(u) < 0) direct4.push(u); });
+    const direct3 = [];
+    if (base3) exts.forEach(function (e) { direct3.push(base3 + '.' + e); });
+    const proxyBases = [];
+    (post.fullUrls || []).forEach(function (u) { if (u && proxyBases.indexOf(u) < 0) proxyBases.push(u); });
+    if (base4) exts.forEach(function (e) { const u = base4 + '.' + e; if (proxyBases.indexOf(u) < 0) proxyBases.push(u); });
+    const proxied = function (mk) { return proxyBases.map(mk); };
+    const groups = [
+      { name: 'direct4', urls: direct4 },
+      { name: 'direct3', urls: direct3 },
+      { name: 'allorigins', urls: proxied(function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); }) },
+      { name: 'codetabs', urls: proxied(function (u) { return 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u); }) }
+    ];
+    if (cfg.customProxy && cfg.customProxy.trim()) groups.unshift({ name: 'custom', urls: proxied(customWrap) });
+    return groups.filter(function (g) { return g.urls.length > 0; });
+  }
+
+  function loadImageUrl(url, ms) {
+    return new Promise(function (resolve, reject) {
+      const im = new Image();
+      let done = false;
+      const t = setTimeout(function () {
+        if (done) return; done = true; im.onload = im.onerror = null; im.src = ''; reject(new Error('超时'));
+      }, ms);
+      im.onload = function () {
+        if (done) return; done = true; clearTimeout(t); resolve({ img: im, url: url });
+      };
+      im.onerror = function () {
+        if (done) return; done = true; clearTimeout(t); im.onload = im.onerror = null; reject(new Error('失败'));
+      };
+      im.src = url;
+    });
+  }
+
+  async function probeGroup(urls, ms) {
+    if (!urls.length) throw new Error('空');
+    try {
+      return await loadImageUrl(urls[0], ms);
     } catch (e) {
-      tried.push(ch.name + ':' + (e.name === 'AbortError' ? '超时' : '连不上'));
+      const rest = urls.slice(1);
+      if (!rest.length) throw e;
+      return await new Promise(function (resolve, reject) {
+        let pending = rest.length, settled = false;
+        rest.forEach(function (u) {
+          loadImageUrl(u, ms).then(function (r) {
+            if (settled) return; settled = true; resolve(r);
+          }).catch(function () {
+            pending--;
+            if (!pending && !settled) { settled = true; reject(new Error('本组全部失败')); }
+          });
+        });
+      });
     }
   }
-  throw new Error('通道全部失败（' + tried.join(' / ') + '）');
-}
 
-async function loadPage(){
-  const url = 'https://gelbooru.com/index.php?page=post&s=list&tags=' + encodeURIComponent(query).replace(/%20/g,'+') + '&pid=' + (page*42);
-  $('status').className = 'status';
-  $('status').textContent = '抓取中…';
-  $('go').disabled = true;
-  try {
-    const { txt, via } = await grabList(url);
-    const re = /\[!\[[^\]]*\]\((https:\/\/[^)\s]+)\)\]\((https:\/\/gelbooru\.com[^)\s]*)\)/g;
-    const seen = new Set(); let n = 0;
-    for (const m of txt.matchAll(re)) {
-      const info = buildFull(m[1]);
-      if (!info || seen.has(info.base)) continue;
-      seen.add(info.base);
-      addCell(info.base, ['jpg','png','gif','webp']);
-      n++;
+  function saveCandidates(post, winningUrl) {
+    const ext = extFromUrl(winningUrl) || post.ext || 'jpg';
+    const canon = [];
+    (post.fullUrls || []).forEach(function (u) { if (u && canon.indexOf(u) < 0) canon.push(u); });
+    if (post.a && post.b && post.md5) {
+      canon.push('https://img4.gelbooru.com/images/' + post.a + '/' + post.b + '/' + post.md5 + '.' + ext);
+      canon.push('https://img3.gelbooru.com/images/' + post.a + '/' + post.b + '/' + post.md5 + '.' + ext);
     }
-    if (!n) {
-      $('status').textContent = '本页没解析到图（可能已到末页），换个标签或回第一页。';
-    } else {
-      $('status').textContent = '本页 ' + n + ' 张 · 通道 ' + via + ' · 长按保存';
-      $('more').style.display = 'inline-block';
-      page++;
-    }
-  } catch (e) {
-    $('status').className = 'status err';
-    $('status').textContent = '抓取失败：' + e.message;
-  } finally {
-    $('go').disabled = false;
+    const out = [];
+    const add = function (u) { if (u && out.indexOf(u) < 0) out.push(u); };
+    add(winningUrl);
+    canon.forEach(function (u) {
+      add(u);
+      add('https://api.allorigins.win/raw?url=' + encodeURIComponent(u));
+      add('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u));
+      if (cfg.customProxy && cfg.customProxy.trim()) add(customWrap(u));
+    });
+    return out;
   }
-}
 
-$('go').onclick = search;
-$('tags').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
-$('more').onclick = loadPage;
-document.querySelectorAll('.chip').forEach(c => c.onclick = () => { $('tags').value = c.dataset.t; search(); });
+  let currentView = null;
+  let viewerToken = 0;
+
+  async function openViewer(post, cellImg) {
+    const token = ++viewerToken;
+    currentView = { post: post, url: '', blob: null, candidates: [] };
+    $('viewer').hidden = false;
+    document.body.style.overflow = 'hidden';
+    $('vtitle').textContent = '原图' + (post.id ? ' #' + post.id : '');
+    $('vimg').removeAttribute('src');
+    $('vimg').style.display = 'none';
+    $('vstatus').textContent = '加载原图中…';
+    $('vsave').disabled = true;
+    $('vopen').disabled = true;
+    const groups = fullGroups(post);
+    const prefer = post.via || detectVia(cellImg && cellImg.src);
+    if (prefer) {
+      const idx = groups.findIndex(function (g) { return g.name === prefer; });
+      if (idx > 0) { const g = groups.splice(idx, 1)[0]; groups.unshift(g); }
+    }
+    let win = null;
+    const failed = [];
+    for (const g of groups) {
+      if (token !== viewerToken) return;
+      $('vstatus').textContent = '加载原图中…（' + g.name + '）';
+      try {
+        const r = await probeGroup(g.urls, 7000);
+        if (token !== viewerToken) return;
+        win = r;
+        break;
+      } catch (e) { failed.push(g.name); }
+    }
+    if (token !== viewerToken) return;
+    if (!win) {
+      $('vstatus').textContent = '原图加载失败（' + failed.join('/') + '），换个网络/代理再试';
+      return;
+    }
+    const img = $('vimg');
+    img.src = win.url;
+    img.style.display = 'block';
+    currentView.url = win.url;
+    currentView.candidates = saveCandidates(post, win.url);
+    $('vsave').disabled = false;
+    $('vopen').disabled = false;
+    $('vstatus').textContent = '已加载 · 点“保存原图”或长按图片';
+    try {
+      const r = await fetch(win.url);
+      if (r.ok && token === viewerToken) currentView.blob = await r.blob();
+    } catch (e) {}
+  }
+
+  function closeViewer() {
+    viewerToken++;
+    currentView = null;
+    $('viewer').hidden = true;
+    $('vimg').removeAttribute('src');
+    $('vimg').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  async function saveCurrent() {
+    const cv = currentView;
+    if (!cv || !cv.url) return;
+    $('vstatus').textContent = '准备保存…';
+    let blob = cv.blob;
+    if (!blob) {
+      const cands = cv.candidates || [];
+      for (const u of cands) {
+        try {
+          const r = await fetch(u);
+          if (r.ok) { const b = await r.blob(); if (b && b.size > 0) { blob = b; break; } }
+        } catch (e) {}
+      }
+    }
+    if (!blob) {
+      $('vstatus').textContent = '自动保存被浏览器拦了：请长按图片→保存图片，或点“新标签打开”';
+      return;
+    }
+    const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
+    const ext = extMap[blob.type] || 'jpg';
+    const base = cv.post.id ? 'gelbooru_' + cv.post.id : 'gelbooru_' + cv.post.md5.slice(0, 8);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = base + '.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); if (a.parentNode) a.parentNode.removeChild(a); }, 5000);
+    $('vstatus').textContent = '已触发下载（若没反应，请长按图片保存）';
+  }
+
+  let pageIdx = 0, currentQuery = '', reqSerial = 0;
+
+  function setStatus(text, isErr) {
+    const el = $('status');
+    el.className = 'status' + (isErr ? ' err' : '');
+    el.textContent = text;
+  }
+
+  async function loadPage(isNew) {
+    const serial = ++reqSerial;
+    const q = tagQuery(currentQuery.split(' '));
+    const url = 'https://gelbooru.com/index.php?page=post&s=list&tags=' + encodeTagQuery(q) + '&pid=' + (pageIdx * 42);
+    setStatus(isNew ? '抓取中…' : '加载下一页…', false);
+    $('go').disabled = true;
+    $('more').disabled = true;
+    try {
+      const res = await grabPosts(url);
+      if (serial !== reqSerial) return;
+      res.posts.forEach(addCell);
+      if (!res.posts.length) {
+        setStatus('本页没解析到图（可能到末页了），换个标签或回第一页。', false);
+        $('more').style.display = 'none';
+      } else {
+        pageIdx++;
+        setStatus('第 ' + pageIdx + ' 页 · ' + res.posts.length + ' 张 · 通道 ' + res.via + ' · 点图看原图，长按保存', false);
+        $('more').style.display = 'inline-block';
+      }
+    } catch (e) {
+      if (serial !== reqSerial) return;
+      setStatus('抓取失败：' + (e && e.message ? e.message : e), true);
+      if (pageIdx > 0) $('more').style.display = 'inline-block';
+    } finally {
+      if (serial === reqSerial) { $('go').disabled = false; $('more').disabled = false; }
+    }
+  }
+
+  async function doSearch() {
+    const raw = $('tags').value.trim();
+    if (!raw) { alert('先输入标签'); return; }
+    await Promise.race([dictReady, new Promise(function (r) { setTimeout(r, 1500); })]);
+    const tr = translateToTags(raw);
+    if (!tr.tags.length) {
+      setStatus('没识别出中文标签：' + (tr.unknown.join('、') || raw) + '。请换用英文标签，或词典里的中文（猫耳、初音未来、芙莉莲…）', true);
+      return;
+    }
+    cfg.tags = raw; saveCfg();
+    currentQuery = tr.tags.join(' ');
+    pageIdx = 0;
+    $('grid').innerHTML = '';
+    $('more').style.display = 'none';
+    await loadPage(true);
+    if (tr.unknown.length && currentQuery) {
+      const s = $('status');
+      s.textContent = '（未识别：' + tr.unknown.join('、') + '，已忽略） ' + s.textContent;
+    }
+  }
+
+  $('go').onclick = doSearch;
+  $('more').onclick = function () { loadPage(false); };
+  $('tags').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); });
+  document.querySelectorAll('.chip').forEach(function (c) {
+    c.addEventListener('click', function () { $('tags').value = c.dataset.t; doSearch(); });
+  });
+  $('cfgBtn').onclick = function () {
+    const p = $('cfgPanel');
+    p.hidden = !p.hidden;
+    if (!p.hidden) $('customProxy').value = cfg.customProxy || '';
+  };
+  $('cfgClose').onclick = function () { $('cfgPanel').hidden = true; };
+  $('cfgSave').onclick = function () {
+    cfg.customProxy = $('customProxy').value.trim();
+    cfg.rating = $('rating').value;
+    saveCfg();
+    $('cfgPanel').hidden = true;
+    setStatus('设置已保存' + (cfg.customProxy ? '，下次搜索优先走自定义转发' : ''), false);
+  };
+  $('rating').value = cfg.rating || 'explicit';
+  $('rating').onchange = function () { cfg.rating = $('rating').value; saveCfg(); };
+  if (cfg.tags) $('tags').value = cfg.tags;
+  $('vclose').onclick = closeViewer;
+  $('vsave').onclick = saveCurrent;
+  $('vopen').onclick = function () { if (currentView && currentView.url) window.open(currentView.url, '_blank', 'noopener'); };
+
+  window.__stickerTest = {
+    parsePosts: parsePosts,
+    translateToTags: translateToTags,
+    mergeDict: mergeDict,
+    tagQuery: tagQuery,
+    fullGroups: fullGroups,
+    thumbCandidates: thumbCandidates,
+    encodeTagQuery: encodeTagQuery,
+    getDict: function () { return DICT; }
+  };
+})();
 </script>
 </body>
 </html>
