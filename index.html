@@ -726,6 +726,10 @@ const STK_RAW = {
 };
 const STK_CHARS = {"b01": "chibi_transpar", "b02": "miku", "b05": "chibi_transpar", "b07": "chibi", "b10": "hatsune_miku_c", "b12": "chibi_transpar", "b15": "sticker__mediu", "b18": "cat_ears_chibi", "b19": "cat_ears_chibi"};
 const STK_LIB = Object.keys(STK_RAW).reduce((a, tag) => a.concat(STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
+/* 电脑通道：由 8766 上的收图服务提供本地表情池（含成人向图片，只在本机/局域网加载，不上传 GitHub） */
+const LOCAL_CH = (location.protocol === 'http:' && location.port === '8766' && /^\/chat(\/|$)/.test(location.pathname));
+let LOCAL_STK = [];
+STK_CHARS['本地'] = '本地';
 /* 旧版鸣潮表情库（仅用于历史消息回显） */
 const OLD_STK_RAW = {
   "开心": ["p010","p019","p020","p030","p031","p058","p065","p071","p076","p086","p102","p114","p151","p154","p165","p182","p191","p225","p239","p243","carte-18","carte-117","carte-252","fro-12","fro-66","chisa-28","chisa-96","chisa-116","carl-36","carl-78","morn-15","morn-63","lili-17","jin-2","jin-12","aim-5","aim-14","aim-17"],
@@ -783,7 +787,21 @@ const STK_KW = {
   '无语': ['无语', '算了', '随便', '呵呵', '懒得', '你确定', '离谱'],
   '冷淡': ['冷淡', '无聊', '不必', '无所谓', '关我', '没兴趣'],
   '犯困': ['困', '睡', '晚安', '累了', '休息', '明天再'],
-  '拒绝': ['不行', '不要了', '不要啦', '拒绝', '免了', '不可以', '才不要']
+  '拒绝': ['不行', '不要了', '不要啦', '拒绝', '免了', '不可以', '才不要'],
+  '色色': ['色色', '涩涩', '瑟瑟', '色图', '涩图', '色气', '裸', '脱掉', '脱衣', '衣服', '胸部', '胸', '腿', '亲亲', '亲吻', '亲一下', '吻', '摸', '身体', '床上', '做爱', '想要', '抱紧', '贴紧', '压住', '压在', '骑', '诱惑', '性感', '湿', '硬', '射', '舔', '含', '吞', '暧昧', '亲密', '睡衣', '内裤', '胸罩', '摸摸', '爱爱', '色情', '色欲', '发情'],
+  '口': ['口交', '含着', '嘴里', '舔', '吞', '嘴'],
+  '猫耳': ['猫耳', '猫娘', '猫猫', '喵', '耳朵'],
+  '初音': ['初音', 'miku', '双马尾'],
+  '巡音': ['巡音', 'luka'],
+  '泳装': ['泳装', '比基尼', '泳衣'],
+  '强制': ['强制', '强迫', '按倒', '压住'],
+  '明日方舟': ['明日方舟', '阿米娅', '能天使', '泥岩'],
+  '原神': ['原神', '胡桃'],
+  '绝区零': ['绝区零'],
+  '电锯人': ['电锯人', '玛奇玛'],
+  '芙莉莲': ['芙莉莲'],
+  '单人': ['自慰', '自己玩', '一个人'],
+  '收图': ['收图']
 };
 /* 每张表情的画面姿势/动作标签（按收图缩略图人工标注，用来配合对话里的动作描写） */
 const STK_POSES = {
@@ -933,13 +951,15 @@ function stkPoseScore(poses, t) {
 function stkAll() {
   const mine = Array.isArray(S.stickers) ? S.stickers : [];
   if (S.set && S.set.stkLib === false) return mine;
-  return mine.concat(STK_LIB);
+  return mine.concat(STK_LIB, LOCAL_STK);
 }
 function stkSrc(s) { return (s && (s.url || (STK_DIR + s.f))) || ''; }
+function stkThumbSrc(s) { return (s && (s.thumb || s.url || (STK_DIR + s.f))) || ''; }
 const STK_RECENT = [];
 const STK_LAST = {};
 function stkKey(s) { return String((s && (s.f || s.id)) || '').replace(/\.webp$/i, ''); }
 function stkCharOf(s) {
+  if (s && s.char) return s.char;
   const f = String((s && s.f) || '');
   if (!f) return 'mine';
   const i = f.indexOf('-');
@@ -994,13 +1014,15 @@ function pickStickerByText(text, conv) {
   all.forEach((s) => {
     const k = stkKey(s);
     if (!byFile.has(k)) byFile.set(k, { s, tags: [] });
-    if (byFile.get(k).tags.indexOf(s.tag) < 0) byFile.get(k).tags.push(s.tag);
+    const tags = (s.tags && s.tags.length) ? s.tags : (s.tag ? [s.tag] : []);
+    tags.forEach((tg) => { if (byFile.get(k).tags.indexOf(tg) < 0) byFile.get(k).tags.push(tg); });
   });
   let best = 0; const top = [];
   byFile.forEach((it) => {
     let emo = 0;
     it.tags.forEach((tag) => { if ((tagScore[tag] || 0) > emo) emo = tagScore[tag] || 0; });
-    const sc = emo * 2 + stkPoseScore(STK_POSES[stkKey(it.s)], t) * 3;
+    const poses = (it.s.poses && it.s.poses.length) ? it.s.poses : (STK_POSES[stkKey(it.s)] || []);
+    const sc = emo * 2 + stkPoseScore(poses, t) * 3;
     if (sc > best) { best = sc; top.length = 0; top.push(it.s); }
     else if (sc === best && sc > 0) top.push(it.s);
   });
@@ -1013,6 +1035,18 @@ function pickStickerByText(text, conv) {
   return pickFromPool(pool, conv);
 }
 function stripStk(t) { return String(t || '').replace(/[【\[]\s*表情[^】\]]*[】\]]/g, '').trim(); }
+/* 电脑通道：从 8766 的收图服务拉本地表情池（含成人向，不上传 GitHub） */
+function loadLocalStk() {
+  if (!LOCAL_CH) return;
+  fetch('/api/stk').then((r) => r.json()).then((j) => {
+    if (!j || !Array.isArray(j.items)) return;
+    LOCAL_STK = j.items.map((it) => ({
+      id: it.id, f: it.id, url: it.url, thumb: it.thumb || it.url,
+      tag: it.tag, tags: it.tags || [it.tag], char: '本地', local: true
+    }));
+    try { refreshStkBtn(); if (typeof renderChat === 'function') renderChat(); } catch (e) {}
+  }).catch(() => {});
+}
 function findSticker(tag) {
   const q = String(tag || '').trim();
   if (!q) return null;
@@ -1444,7 +1478,7 @@ function renderStkBar() {
   const chips = ['all'].concat(chars).map((c) => '<button data-ch="' + esc(c) + '" class="' + (STK_FILTER === c ? 'on' : '') + '">' + (c === 'all' ? '全部' : esc(STK_CHARS[c] || '我的')) + '</button>').join('');
   const list = all.filter((s) => STK_FILTER === 'all' || stkCharOf(s) === STK_FILTER);
   stkBarEl.innerHTML = '<div class="stkchips">' + chips + '</div><div class="stkimgs">' +
-    list.map((s) => '<img src="' + esc(stkSrc(s)) + '" data-url="' + esc(stkSrc(s)) + '" title="' + esc((STK_CHARS[stkCharOf(s)] || '') + ' · ' + (s.tag || '')) + '">').join('') + '</div>';
+    list.map((s) => '<img loading="lazy" src="' + esc(stkThumbSrc(s)) + '" data-url="' + esc(stkSrc(s)) + '" title="' + esc((STK_CHARS[stkCharOf(s)] || '') + ' · ' + (s.tag || '')) + '">').join('') + '</div>';
   stkBarEl.classList.add('on');
 }
 $('#btnStk').onclick = () => {
@@ -1636,7 +1670,11 @@ function viewStickers() {
   return '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">内置表情库 · 收图</b><label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stklib"' + (libOn ? ' checked' : '') + '><span></span></label></div>' +
     '<p class="dis">来自收图软件下载文件夹里挑出的贴纸，共 ' + new Set(STK_LIB.map((s) => s.f)).size + ' 张，已按情绪打好标签：' + libTags.join(' / ') + '。</p>' +
     '<p class="dis">开着时，角色每条回复都会结合对话内容、情绪和动作描写（睡、坐、吃、抱、打招呼…）自动配一张最贴近的表情；也可以手动写【表情:关键词】指定。</p>' +
-    '<div class="sgrid">' + STK_LIB.filter((s, i) => i % 6 === 0).slice(0, 40).map((s) => '<div class="sitem"><img src="' + esc(stkSrc(s)) + '" alt="" title="' + esc(s.tag) + '"></div>').join('') + '</div></div>' +
+    '<div class="sgrid">' + STK_LIB.filter((s, i) => i % 6 === 0).slice(0, 40).map((s) => '<div class="sitem"><img loading="lazy" src="' + esc(stkSrc(s)) + '" alt="" title="' + esc(s.tag) + '"></div>').join('') + '</div>' +
+    (LOCAL_STK.length
+      ? '<p class="dis" style="margin-top:10px">本地收图池（电脑通道）：共 ' + LOCAL_STK.length + ' 张，含成人向图片，只在电脑通道加载、不上传 GitHub。</p><div class="sgrid">' + LOCAL_STK.filter((s, i) => i % Math.max(1, Math.floor(LOCAL_STK.length / 24)) === 0).slice(0, 24).map((s) => '<div class="sitem"><img loading="lazy" src="' + esc(stkThumbSrc(s)) + '" alt="" title="' + esc((s.tags || []).join(' / ')) + '"></div>').join('') + '</div>'
+      : (LOCAL_CH ? '<p class="dis" style="margin-top:10px">本地收图池：加载中或电脑目录为空。</p>' : '<p class="dis" style="margin-top:10px">本地收图池：未连接电脑。用 http://电脑IP:8766/chat/ 打开才会加载本地表情（含成人向）。</p>')) +
+    '</div>' +
     '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">我的表情包</b><button class="mini acc" data-act="stpicker" style="margin-left:auto">+ 添加图片</button></div>' +
     '<p class="dis">给每张图填一个触发词（开心/害羞/生气…）。角色回复里写【表情:开心】就会贴这张；图片自动缩到 220px 存在本机。</p>' +
     (st.length ? '<div class="sgrid">' + st.map((s, i) => '<div class="sitem"><img src="' + s.url + '" alt=""><button class="x" data-act="stkdel" data-i="' + i + '">×</button><input data-si="' + i + '" data-f="tag" value="' + esc(s.tag) + '" placeholder="触发词"></div>').join('') + '</div>' : '<p class="dis">还没有表情，点右上角添加。</p>') +
@@ -2534,6 +2572,7 @@ if (!S.convs.length) newConv(true);
 else if (!S.active) S.active = S.convs[0].id;
 renderAll();
 refreshInstallUI();
+loadLocalStk();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 window.visualViewport && window.visualViewport.addEventListener('resize', () => scrollBottom());
