@@ -973,9 +973,7 @@ function pcChannelHost() {
 function goPcChannel() {
   var host = pcChannelHost();
   var url = 'http://' + host + '/chat/';
-  if (confirm('成人图片需要走电脑通道（电脑要开着收图服务、手机和电脑同一 WiFi）。\n现在打开：' + url + ' ？')) {
-    location.href = url;
-  }
+  location.href = url;
 }
 function updateStkModeBtn() {
   const b = $('#btnStkMode');
@@ -1721,7 +1719,7 @@ function viewStickers() {
     '<div class="sgrid">' + STK_LIB.filter((s, i) => i % 6 === 0).slice(0, 40).map((s) => '<div class="sitem"><img loading="lazy" src="' + esc(stkSrc(s)) + '" alt="" title="' + esc(s.tag) + '"></div>').join('') + '</div>' +
     (LOCAL_STK.length
       ? '<p class="dis" style="margin-top:10px">本地收图池（电脑通道）：共 ' + LOCAL_STK.length + ' 张，含成人向图片，只在电脑通道加载、不上传 GitHub。</p><div class="sgrid">' + LOCAL_STK.filter((s, i) => i % Math.max(1, Math.floor(LOCAL_STK.length / 24)) === 0).slice(0, 24).map((s) => '<div class="sitem"><img loading="lazy" src="' + esc(stkThumbSrc(s)) + '" alt="" title="' + esc((s.tags || []).join(' / ')) + '"></div>').join('') + '</div>'
-      : (LOCAL_CH ? '<p class="dis" style="margin-top:10px">本地收图池：加载中或电脑目录为空。</p>' : '<p class="dis" style="margin-top:10px">本地收图池：未连接电脑。<button class="mini acc" data-act="pcchannel" style="margin-left:6px">打开电脑通道</button></p>')) +
+      : (LOCAL_CH ? '<p class="dis" style="margin-top:10px">本地收图池：加载中或电脑目录为空。</p>' : '<p class="dis" style="margin-top:10px">本地/成人表情走电脑通道（自动打开）。<button class="mini acc" data-act="pcchannel" style="margin-left:6px">去电脑通道</button></p>')) +
     '</div>' +
     '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">我的表情包</b><button class="mini acc" data-act="stpicker" style="margin-left:auto">+ 添加图片</button></div>' +
     '<p class="dis">给每张图填一个触发词（开心/害羞/生气…）。角色回复里写【表情:开心】就会贴这张；图片自动缩到 220px 存在本机。</p>' +
