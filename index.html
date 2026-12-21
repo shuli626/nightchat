@@ -1044,7 +1044,10 @@ function loadLocalStk() {
       id: it.id, f: it.id, url: it.url, thumb: it.thumb || it.url,
       tag: it.tag, tags: it.tags || [it.tag], char: '本地', local: true
     }));
-    try { refreshStkBtn(); if (typeof renderChat === 'function') renderChat(); } catch (e) {}
+    try {
+      refreshStkBtn(); if (typeof renderChat === 'function') renderChat();
+      if (typeof toast === 'function') toast('已加载本地收图池 ' + LOCAL_STK.length + ' 张（含成人向）');
+    } catch (e) {}
   }).catch(() => {});
 }
 function findSticker(tag) {
