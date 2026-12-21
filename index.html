@@ -694,9 +694,40 @@ function save() {
 /* ===================== Markdown（含动作虚化） ===================== */
 let ACTS = [];
 let CURRENT_PIC = '';
-/* ===================== 内置表情库（鸣潮 · 菲比，来源 emoji.wuwa.games） ===================== */
+/* ===================== 内置表情库（收图下载的表情贴纸） ===================== */
 const STK_DIR = 'chars/stk/';
 const STK_RAW = {
+  "开心": ["b01-1","b01-3","b02-2","b02-6","b05-1","b12-10","b12-20","b12-25","b12-27","b12-29","b12-33","b12-34","b12-35","b12-37","b15-1","b15-6","b15-10","b15-11","b18-4","b18-6","b18-8","b18-9","b18-10","b18-11","b18-12","b18-17","b18-19","b18-23","b18-24","b18-26","b18-28","b18-31","b18-36"],
+  "平静": ["b01-2","b02-1","b02-4","b02-5","b02-8","b05-2","b12-3","b12-7","b12-14","b12-18","b12-19","b12-26","b12-28","b15-14","b18-2","b18-3","b18-13","b18-16","b19-2"],
+  "慌张": ["b01-4","b12-24"],
+  "吃": ["b01-5","b15-3"],
+  "可爱": ["b01-6","b01-8","b02-9","b05-3","b12-5","b12-6","b12-12","b12-16","b15-4","b15-7","b18-1","b18-22","b18-27","b19-1"],
+  "犯困": ["b01-7","b05-4","b15-9"],
+  "打招呼": ["b02-3","b10-1","b12-21","b15-5"],
+  "温柔": ["b02-7","b12-23","b15-2","b15-12","b18-7","b18-25","b18-32"],
+  "调皮": ["b07-1","b12-22","b18-14","b18-20"],
+  "思考": ["b07-2","b12-1","b18-15","b18-21","b18-34"],
+  "期待": ["b12-1","b12-22","b18-38"],
+  "冷淡": ["b12-2","b12-4","b12-15"],
+  "比心": ["b12-8","b18-33","b18-35"],
+  "害羞": ["b12-8"],
+  "生气": ["b12-9","b12-17"],
+  "得意": ["b12-10","b12-22"],
+  "惊讶": ["b12-11"],
+  "难过": ["b12-13"],
+  "不满": ["b12-17","b18-29"],
+  "拒绝": ["b12-17","b18-30"],
+  "疑惑": ["b12-30","b12-32","b18-37"],
+  "大笑": ["b12-31","b12-36","b18-5","b18-18"],
+  "哭泣": ["b15-8","b15-13"],
+  "委屈": ["b15-8","b15-13"],
+  "无语": ["b18-29","b18-30"],
+  "撒娇": ["b18-33","b18-35"],
+};
+const STK_CHARS = {"b01": "chibi_transpar", "b02": "miku", "b05": "chibi_transpar", "b07": "chibi", "b10": "hatsune_miku_c", "b12": "chibi_transpar", "b15": "sticker__mediu", "b18": "cat_ears_chibi", "b19": "cat_ears_chibi"};
+const STK_LIB = Object.keys(STK_RAW).reduce((a, tag) => a.concat(STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
+/* 旧版鸣潮表情库（仅用于历史消息回显） */
+const OLD_STK_RAW = {
   "开心": ["p010","p019","p020","p030","p031","p058","p065","p071","p076","p086","p102","p114","p151","p154","p165","p182","p191","p225","p239","p243","carte-18","carte-117","carte-252","fro-12","fro-66","chisa-28","chisa-96","chisa-116","carl-36","carl-78","morn-15","morn-63","lili-17","jin-2","jin-12","aim-5","aim-14","aim-17"],
   "大笑": ["p107","p112","p207","lili-27"],
   "调皮": ["p007","p067","p075","p106","p121","p133","p138","p157","p164","p181","p215","carte-225","fro-156","chisa-80","carl-30","shore-63","lili-28","dan-8","dan-11"],
@@ -724,8 +755,8 @@ const STK_RAW = {
   "犯困": ["p024","p078","p084","p186","p192","carte-0","shore-0","shore-78","morn-0","jin-18","jin-26"],
   "拒绝": ["p143"],
 };
-const STK_CHARS = {"p":"菲比","carte":"卡提希娅","fro":"弗洛洛","chisa":"千咲","carl":"珂莱塔","shore":"守岸人","morn":"莫宁","lili":"莉莉","dan":"达妮娅","jin":"今汐","aim":"爱弥斯"};
-const STK_LIB = Object.keys(STK_RAW).reduce((a, tag) => a.concat(STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
+const OLD_STK_CHARS = {"p": "菲比", "carte": "卡提希娅", "fro": "弗洛洛", "chisa": "千咲", "carl": "珂莱塔", "shore": "守岸人", "morn": "莫宁", "lili": "莉莉", "dan": "达妮娅", "jin": "今汐", "aim": "爱弥斯"};
+const OLD_STK_LIB = Object.keys(OLD_STK_RAW).reduce((a, tag) => a.concat(OLD_STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
 const STK_KW = {
   '开心': ['开心', '高兴', '快乐', '好耶', '太好了', '棒', '嘿嘿', '嘻嘻', '耶', '爱你'],
   '大笑': ['哈哈', '笑死', '大笑', '笑得', 'hhh', '草', '爆笑'],
@@ -819,18 +850,26 @@ function pickStickerByText(text, conv) {
     best = all.filter((s) => s.tag === '平静' || s.tag === '温柔' || s.tag === '开心' || s.tag === '无语');
   }
   if (!best.length) best = all;
+  best = [...new Map(best.map((s) => [s.f, s])).values()];
   return pickFromPool(best, conv);
 }
 function stripStk(t) { return String(t || '').replace(/[【\[]\s*表情[^】\]]*[】\]]/g, '').trim(); }
 function findSticker(tag) {
   const q = String(tag || '').trim();
   if (!q) return null;
-  const all = stkAll();
-  if (q.charAt(0) === '#') {
-    const key = q.slice(1);
-    return all.find((s) => s.id === key) || all.find((s) => s.f && s.f.replace(/\.webp$/i, '') === key) || null;
+  const lists = [stkAll(), OLD_STK_LIB];
+  for (const all of lists) {
+    if (!all.length) continue;
+    if (q.charAt(0) === '#') {
+      const key = q.slice(1);
+      const hit = all.find((s) => s.id === key) || all.find((s) => s.f && s.f.replace(/\.webp$/i, '') === key);
+      if (hit) return hit;
+    } else {
+      const hit = all.find((s) => s.tag && s.tag.trim() === q) || all.find((s) => s.tag && q.indexOf(s.tag.trim()) >= 0);
+      if (hit) return hit;
+    }
   }
-  return all.find((s) => s.tag && s.tag.trim() === q) || all.find((s) => s.tag && q.indexOf(s.tag.trim()) >= 0) || null;
+  return null;
 }
 /* 旧消息里写的是【表情:开心】这种关键词，统一换成具体某张（每条一个，不重样） */
 function migrateStk() {
@@ -888,7 +927,7 @@ function inlineMd(s) {
   // 动作回填
   t = t.replace(/\u0000(\d+)\u0000/g, (m, i) => '<span class="act">' + esc(ACTS[+i] || '') + '</span>');
   // 表情包
-  if (stkAll().length) {
+  if (stkAll().length || OLD_STK_LIB.length) {
     t = t.replace(/[【\[]\s*表情\s*[:：]\s*([^】\]]{1,20})[】\]]/g, (m, tag) => {
       const st = findSticker(tag);
       return st ? '<img class="sticker" src="' + esc(stkSrc(st)) + '" alt="表情">' : '';
@@ -1435,8 +1474,8 @@ function viewStickers() {
   const libOn = S.set.stkLib !== false;
   const libTags = [];
   STK_LIB.forEach((s) => { if (libTags.indexOf(s.tag) < 0) libTags.push(s.tag); });
-  return '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">内置表情库 · 鸣潮</b><label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stklib"' + (libOn ? ' checked' : '') + '><span></span></label></div>' +
-    '<p class="dis">免费共享来源：<a href="https://emoji.wuwa.games/" target="_blank" rel="noopener">呜哇小站 · 表情包仓鼠库</a>，' + Object.keys(STK_CHARS).length + ' 个角色（' + Object.keys(STK_CHARS).map((k) => STK_CHARS[k]).join(' / ') + '）共 ' + STK_LIB.length + ' 张，已按情绪打好标签：' + libTags.join(' / ') + '。</p>' +
+  return '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">内置表情库 · 收图</b><label class="sw" style="margin-left:auto"><input type="checkbox" data-f="stklib"' + (libOn ? ' checked' : '') + '><span></span></label></div>' +
+    '<p class="dis">来自收图软件下载文件夹里挑出的贴纸，共 ' + new Set(STK_LIB.map((s) => s.f)).size + ' 张，已按情绪打好标签：' + libTags.join(' / ') + '。</p>' +
     '<p class="dis">开着时，角色每条回复都会自动配一张和这句话情绪最接近的表情；也可以手动写【表情:关键词】指定。</p>' +
     '<div class="sgrid">' + STK_LIB.filter((s, i) => i % 6 === 0).slice(0, 40).map((s) => '<div class="sitem"><img src="' + esc(stkSrc(s)) + '" alt="" title="' + esc(s.tag) + '"></div>').join('') + '</div></div>' +
     '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">我的表情包</b><button class="mini acc" data-act="stpicker" style="margin-left:auto">+ 添加图片</button></div>' +
