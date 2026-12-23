@@ -966,7 +966,7 @@ function stkAll() {
 }
 function pcChannelHost() {
   var saved = '';
-  try { saved = localStorage.getItem('gdl_lan_host') || ''; } catch (e) {}
+  try { saved = localStorage.getItem('gdl_lan_host_v2') || ''; } catch (e) {}
   var isLocal = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|(?:\d{1,3}\.){3}\d{1,3})$/i.test(location.hostname);
   return saved || (isLocal ? location.hostname + ':8766' : '192.168.5.18:8766');
 }
@@ -2638,7 +2638,7 @@ window.visualViewport && window.visualViewport.addEventListener('resize', () => 
 (function(){
   if (document.getElementById('modeSwitch')) return;
   var onLan = (location.protocol === 'http:' && location.port === '8766');
-  var saved = localStorage.getItem('gdl_lan_host') || '';
+  var saved = localStorage.getItem('gdl_lan_host_v2') || '';
   var isLocal = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|(?:\d{1,3}\.){3}\d{1,3})$/i.test(location.hostname);
   var host = saved || (isLocal ? location.hostname + ':8766' : '192.168.5.18:8766');
   var target = onLan ? '../' : 'http://' + host + '/';
@@ -2650,7 +2650,7 @@ window.visualViewport && window.visualViewport.addEventListener('resize', () => 
   a.oncontextmenu = function(e){
     e.preventDefault();
     var v = prompt('收图服务地址（电脑IP:端口）', host);
-    if (v) { v = v.replace(/^https?:\/\//,'').replace(/\/$/,''); localStorage.setItem('gdl_lan_host', v); a.href = 'http://' + v + '/'; }
+    if (v) { v = v.replace(/^https?:\/\//,'').replace(/\/$/,''); localStorage.setItem('gdl_lan_host_v2', v); a.href = 'http://' + v + '/'; }
   };
   document.body.appendChild(a);
 })();
