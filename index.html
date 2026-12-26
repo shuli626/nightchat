@@ -384,10 +384,64 @@ let saveT = 0;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('存储写满或不可用：' + e.message); }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem('nightchat.savedAt', String(Date.now())); } catch (e) { toast('存储写满或不可用：' + e.message); }
+    ncPushSoon();
   }, 160);
 }
 
+
+/* 跨入口状态同步：整份夜聊数据（含接口密钥、角色、聊天记录）存一份到电脑 8766，换 IP/端口/电脑通道都不丢 */
+let ncReady = false;
+let ncPushT = 0;
+function ncPushNow() {
+  if (NC_SYNC_BASE === null) return;
+  try {
+    const now = Date.now();
+    S._savedAt = now;
+    try { localStorage.setItem('nightchat.savedAt', String(now)); } catch (e) {}
+    fetch(NC_SYNC_BASE + '/api/ncstate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ savedAt: now, data: S }) }).catch(() => {});
+  } catch (e) {}
+}
+function ncPushSoon() {
+  if (NC_SYNC_BASE === null || !ncReady) return;
+  clearTimeout(ncPushT);
+  ncPushT = setTimeout(ncPushNow, 1000);
+}
+function ncPullAndAdopt() {
+  if (NC_SYNC_BASE === null) return Promise.resolve(false);
+  return fetch(NC_SYNC_BASE + '/api/ncstate', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || !j.data || !j.savedAt) return false;
+    const localAt = Number(localStorage.getItem('nightchat.savedAt') || 0);
+    if (Number(j.savedAt) <= localAt) return false;
+    const d = fresh();
+    const o = j.data;
+    const m = Object.assign({}, d, o);
+    m.set = Object.assign({}, d.set, o.set || {});
+    m.set.tts = Object.assign({}, d.set.tts, (o.set && o.set.tts) || {});
+    m.set.sprite = Object.assign({}, d.set.sprite, (o.set && o.set.sprite) || {});
+    if (!Array.isArray(m.chars) || !m.chars.length) m.chars = d.chars;
+    if (!m.providers || !m.providers.length) m.providers = d.providers;
+    S = m;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem('nightchat.savedAt', String(j.savedAt)); } catch (e) {}
+    if (!S.curChar || !charById(S.curChar)) S.curChar = (S.chars[0] && S.chars[0].id) || 'default';
+    if (!S.convs || !S.convs.length) { try { newConv(true); } catch (e) {} }
+    try { renderAll(); renderCharsStrip(); updateStkModeBtn(); loadLocalStk(true); } catch (e) {}
+    return true;
+  }).catch(() => false);
+}
+function ncInitSync() {
+  if (NC_SYNC_BASE === null) { ncReady = true; return; }
+  ncPullAndAdopt().then((adopted) => { ncReady = true; if (!adopted) ncPushSoon(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ncReady) ncPullAndAdopt(); });
+  setInterval(() => { if (!document.hidden && ncReady) ncPullAndAdopt(); }, 30000);
+}
+async function ncSyncNow() {
+  if (NC_SYNC_BASE === null) { toast('当前是 https 在线页，连不到电脑 8766；请改用 http://电脑IP:8766/chat/ 打开'); return; }
+  const adopted = await ncPullAndAdopt();
+  if (adopted) { toast('已从电脑同步最新记录'); return; }
+  ncPushNow();
+  toast('已把本机记录同步到电脑');
+}
 /* ===================== Markdown（含动作虚化） ===================== */
 let ACTS = [];
 let CURRENT_PIC = '';
@@ -424,7 +478,9 @@ const STK_RAW = {
 const STK_CHARS = {"b01": "chibi_transpar", "b02": "miku", "b05": "chibi_transpar", "b07": "chibi", "b10": "hatsune_miku_c", "b12": "chibi_transpar", "b15": "sticker__mediu", "b18": "cat_ears_chibi", "b19": "cat_ears_chibi"};
 const STK_LIB = Object.keys(STK_RAW).reduce((a, tag) => a.concat(STK_RAW[tag].map((f) => ({ f: f + '.webp', tag }))), []);
 /* 电脑通道：由 8766 上的收图服务提供本地表情池（含成人向图片，只在本机/局域网加载，不上传 GitHub） */
-const LOCAL_CH = (location.protocol === 'http:' && location.port === '8766' && /^\/chat(\/|$)/.test(location.pathname));
+const LOCAL_BASE = (location.protocol === 'http:') ? ((location.port === '8766' && /^\/chat(\/|$)/.test(location.pathname)) ? '' : ('http://' + location.hostname + ':8766')) : null;
+const LOCAL_CH = LOCAL_BASE !== null;
+const NC_SYNC_BASE = LOCAL_CH ? LOCAL_BASE : null; // null = 连不到电脑 8766（https 在线页）
 let LOCAL_STK = [];
 STK_CHARS['本地'] = '本地';
 /* 旧版鸣潮表情库（仅用于历史消息回显） */
@@ -664,7 +720,7 @@ function pcChannelHost() {
   var saved = '';
   try { saved = localStorage.getItem('gdl_lan_host_v2') || ''; } catch (e) {}
   var isLocal = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|(?:\d{1,3}\.){3}\d{1,3})$/i.test(location.hostname);
-  return saved || (isLocal ? location.hostname + ':8766' : '192.168.5.20:8766');
+  return saved || (isLocal ? location.hostname + ':8766' : '192.168.5.3:8766');
 }
 function goPcChannel() {
   var host = pcChannelHost();
@@ -769,10 +825,10 @@ function stripStk(t) { return String(t || '').replace(/[【\[]\s*表情[^】\]]*
 /* 电脑通道：从 8766 的收图服务拉本地表情池（含成人向，不上传 GitHub） */
 function loadLocalStk(silent) {
   if (!LOCAL_CH) return;
-  fetch('/api/stk').then((r) => r.json()).then((j) => {
+  fetch(LOCAL_BASE + '/api/stk').then((r) => r.json()).then((j) => {
     if (!j || !Array.isArray(j.items)) return;
     LOCAL_STK = j.items.map((it) => ({
-      id: it.id, f: it.id, url: it.url, thumb: it.thumb || it.url,
+      id: it.id, f: it.id, url: (LOCAL_BASE || '') + it.url, thumb: (LOCAL_BASE || '') + (it.thumb || it.url),
       tag: it.tag, tags: it.tags || [it.tag], char: '本地', local: true, folder: it.folder || ''
     }));
     try {
@@ -787,13 +843,13 @@ async function collectCharR18(c) {
   if (!c.stk) { toast('这个角色没有图站标签'); return; }
   let r = null;
   try {
-    r = await fetch('/api/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platform: 'gelbooru', tags: c.stk, limit: 12, rating: 'explicit', minPx: 700, artist: false, block: true }) }).then((x) => x.json());
+    r = await fetch(LOCAL_BASE + '/api/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platform: 'gelbooru', tags: c.stk, limit: 12, rating: 'explicit', minPx: 700, artist: false, block: true }) }).then((x) => x.json());
   } catch (e) { r = { error: '连接收图服务失败' }; }
   if (!r || r.error) { toast((r && r.error) || '收图失败'); return; }
   toast('开始收「' + c.name + '」的图…收完自动进成人图片池');
   const timer = setInterval(async () => {
     try {
-      const s = await fetch('/api/state').then((x) => x.json());
+      const s = await fetch(LOCAL_BASE + '/api/state').then((x) => x.json());
       if (s && !s.running) {
         clearInterval(timer);
         loadLocalStk(true);
@@ -1244,8 +1300,8 @@ $('#btnStk').onclick = () => {
 };
 const stkModeBtn = $('#btnStkMode');
 if (stkModeBtn) stkModeBtn.onclick = () => {
-  if (!LOCAL_CH) { goPcChannel(); return; }
-  if (stkMode() !== 'adult' && !LOCAL_STK.some(isAdultStk)) { toast('本地成人收图还没加载好，稍等一下再切'); return; }
+  if (!LOCAL_CH) { toast('在线页连不到本地成人图池：请用 http://电脑IP:8766/chat/ 打开（同一份记录会自动同步）'); return; }
+  if (stkMode() !== 'adult' && !LOCAL_STK.some(isAdultStk)) { loadLocalStk(true); toast('正在加载本地收图池，稍等 1~2 秒再点一次'); return; }
   const next = stkMode() === 'adult' ? 'normal' : 'adult';
   S.set.stkMode = next; save(); updateStkModeBtn();
   if (stkBarEl && stkBarEl.classList.contains('on')) renderStkBar();
@@ -1487,7 +1543,8 @@ function viewData() {
     '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">添加到手机桌面</b><button class="mini acc" data-act="install" style="margin-left:auto">一键添加</button></div><p class="dis">装成独立 App 后，图标在桌面，打开没有地址栏。</p></div>' +
     '<div class="btnrow"><button class="mini acc" data-act="export">导出备份</button><button class="mini" data-act="import">导入备份</button><button class="mini" data-act="exportchat">导出本对话(md)</button><button class="mini danger" data-act="clearall">清空对话</button></div>' +
     '<input type="file" id="fileImp" accept="application/json,.json" hidden>' +
-    '<p class="dis">换手机时：导出得到 JSON（含接口与角色卡），新手机导入即可。</p>';
+    '<p class="dis">换手机时：导出得到 JSON（含接口与角色卡），新手机导入即可。</p>' +
+    '<div class="card"><div class="card-h" style="margin-bottom:0"><b style="font-size:.9em">跨入口同步</b><button class="mini acc" data-act="ncsync" style="margin-left:auto">立即同步</button></div><p class="dis">' + (NC_SYNC_BASE === null ? '当前是 https 在线页，浏览器不允许连局域网 8766：请在电脑/手机用 http://电脑IP:8766/chat/ 打开，接口密钥和聊天记录会自动同步到电脑，换 IP 也不丢。' : '已开启：记录和接口密钥会自动存到电脑 8766，电脑通道 / 127.0.0.1 / 手机局域网 IP 各入口共用同一份数据。') + '</p></div>';
 }
 
 /* ===================== 事件：设置面板 ===================== */
@@ -1631,12 +1688,13 @@ shBody.addEventListener('click', async (e) => {
   else if (act === 'exportchat') exportChat();
   else if (act === 'import') $('#fileImp').click();
   else if (act === 'install') installApp();
+  else if (act === 'ncsync') { ncSyncNow(); }
   else if (act === 'bgpick') { $('#bgFile').click(); }
   else if (act === 'bgclear') { S.set.bg.url = ''; applyBg(); save(); renderSheet(); toast('背景已清除'); }
   else if (act === 'stkmode') {
     const v = b.dataset.v;
-    if (v === 'adult' && !LOCAL_CH) { goPcChannel(); return; }
-    if (v === 'adult' && !LOCAL_STK.some(isAdultStk)) { toast('本地成人收图还没加载好，稍等一下再切'); return; }
+    if (v === 'adult' && !LOCAL_CH) { toast('在线页连不到本地成人图池：请用 http://电脑IP:8766/chat/ 打开（同一份记录会自动同步）'); return; }
+    if (v === 'adult' && !LOCAL_STK.some(isAdultStk)) { loadLocalStk(true); toast('正在加载本地收图池，稍等 1~2 秒再点一次'); return; }
     S.set.stkMode = v; save(); updateStkModeBtn(); renderSheet();
     if (stkBarEl && stkBarEl.classList.contains('on')) renderStkBar();
     toast(v === 'adult' ? '已切到成人图片模式' : '已切到正常图片模式');
@@ -2404,6 +2462,7 @@ refreshInstallUI();
 loadLocalStk();
 if (LOCAL_CH) setInterval(() => loadLocalStk(true), 60000);
 updateStkModeBtn();
+ncInitSync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 window.visualViewport && window.visualViewport.addEventListener('resize', () => scrollBottom());
@@ -2415,7 +2474,7 @@ window.visualViewport && window.visualViewport.addEventListener('resize', () => 
   var onLan = (location.protocol === 'http:' && location.port === '8766');
   var saved = localStorage.getItem('gdl_lan_host_v2') || '';
   var isLocal = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|(?:\d{1,3}\.){3}\d{1,3})$/i.test(location.hostname);
-  var host = saved || (isLocal ? location.hostname + ':8766' : '192.168.5.20:8766');
+  var host = saved || (isLocal ? location.hostname + ':8766' : '192.168.5.3:8766');
   var target = onLan ? '../' : 'http://' + host + '/';
   var a = document.createElement('a');
   a.id = 'modeSwitch';
