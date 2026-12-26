@@ -384,14 +384,14 @@ let saveT = 0;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem('nightchat.savedAt', String(Date.now())); } catch (e) { toast('存储写满或不可用：' + e.message); }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); if (ncReady) localStorage.setItem('nightchat.savedAt', String(Date.now())); } catch (e) { toast('存储写满或不可用：' + e.message); }
     ncPushSoon();
   }, 160);
 }
 
 
 /* 跨入口状态同步：整份夜聊数据（含接口密钥、角色、聊天记录）存一份到电脑 8766，换 IP/端口/电脑通道都不丢 */
-let ncReady = false;
+var ncReady = false;
 let ncPushT = 0;
 function ncPushNow() {
   if (NC_SYNC_BASE === null) return;

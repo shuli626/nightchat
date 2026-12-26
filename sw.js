@@ -1,5 +1,5 @@
 /* NightChat PWA — 极简离线壳缓存 */
-const CACHE = 'nightchat-v6';
+const CACHE = 'nightchat-v7';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
